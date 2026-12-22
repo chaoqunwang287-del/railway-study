@@ -1152,11 +1152,12 @@ html[data-theme="dark"] .stem-mark { background: rgba(255, 205, 70, .34); color:
 .load-more { display: flex; justify-content: center; margin-top: 18px; }
 
 /* ---------- 自定义标签 / 我的题库 ---------- */
-.q-tags { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-top: 10px; min-height: 24px; }
+.q-tags { display: contents; }
 .q-tags.hidden { display: none !important; }
 .q-tags-label { color: var(--muted); font-size: 9.5px; font-weight: 700; letter-spacing: .08em; white-space: nowrap; }
 .q-tag-chips { display: inline-flex; flex-wrap: wrap; gap: 6px; align-items: center; min-width: 0; }
 .q-tag-add { display: inline-flex; align-items: center; gap: 3px; min-height: 30px; padding: 4px 8px; border: 1px dashed var(--line-strong); border-radius: 6px; color: var(--muted); background: transparent; font-size: 10px; line-height: 1.5; transition: .15s; }
+.q-meta .q-tag-add { min-height: 0; height: 23px; padding: 0 7px; border-radius: 999px; }
 .q-tag-add svg { width: 11px; height: 11px; }
 .q-tag-add:hover, .q-tag-add.active { color: var(--brand); border-color: color-mix(in srgb, var(--brand) 40%, var(--line)); background: var(--brand-soft); }
 .q-tag-editor { flex-basis: 100%; padding: 9px 10px; margin-top: 2px; border: 1px solid var(--line); border-radius: 9px; background: var(--surface-2); animation: feedbackIn .18s ease; }
@@ -3320,7 +3321,7 @@ html[data-theme="dark"] #favBtn.active { color: #fbc84a; border-color: rgba(245,
   <section class="view view-home" id="view-home">
     <div class="hero">
       <div class="hero-main">
-        <button type="button" class="hero-badge version-badge" id="versionBtn" title="查看版本更新日志"><span class="pulse-dot"></span> 2026 版 · 纯净分享版 <b id="appVersionLabel">v1.11.0</b><svg><use href="#i-chevron-down"></use></svg></button>
+        <button type="button" class="hero-badge version-badge" id="versionBtn" title="查看版本更新日志"><span class="pulse-dot"></span> 2026 版 · 纯净分享版 <b id="appVersionLabel">v1.12.0</b><svg><use href="#i-chevron-down"></use></svg></button>
         <h1>铁路货运<em>学习站</em></h1>
         <p class="hero-sub">按等级、专题、题型练习，支持随机抽题和模拟考试；也可以导入自己的 Word / Excel / PDF 题库。</p>
         <div class="hero-btns">
@@ -3465,6 +3466,19 @@ html[data-theme="dark"] #favBtn.active { color: #fbc84a; border-color: rgba(245,
             </span>
             <button type="button" class="q-folder-add" id="practiceNewWrongFolder" title="新建错题目录" aria-label="新建错题目录"><svg><use href="#i-plus"></use></svg></button>
           </span>
+          <div class="q-tags" id="qTags">
+            <span class="q-tags-label">标签</span>
+            <span class="q-tag-chips" id="qTagChips"></span>
+            <button type="button" class="q-tag-add" id="qTagAdd" aria-label="快捷添加标签"><svg><use href="#i-plus"></use></svg><span>添加标签</span></button>
+            <div class="q-tag-editor hidden" id="qTagEditor">
+              <div class="q-tag-suggest" id="qTagSuggest"></div>
+              <div class="q-tag-input-row">
+                <input type="text" id="qTagInput" maxlength="20" placeholder="输入标签名，按回车添加" aria-label="标签名称" autocomplete="off">
+                <button type="button" class="btn btn-primary btn-sm" id="qTagSubmit">添加</button>
+                <button type="button" class="btn btn-ghost btn-sm" id="qTagDone">完成</button>
+              </div>
+            </div>
+          </div>
           <span class="q-no" id="qNo">第 1 题</span>
           <button type="button" class="rail-ai-qbtn" id="railAiQBtn"><svg><use href="#i-spark"></use></svg>AI 核对</button>
           <span class="font-size-ctrl" role="group" aria-label="题目字体大小">
@@ -3486,19 +3500,6 @@ html[data-theme="dark"] #favBtn.active { color: #fbc84a; border-color: rgba(245,
           <div class="q-tag-quick-row">
             <span class="q-tag-quick-group-label">自定义</span>
             <div class="q-tag-quick-list" id="qTagQuickCustomList"></div>
-          </div>
-        </div>
-        <div class="q-tags" id="qTags">
-          <span class="q-tags-label">标签</span>
-          <span class="q-tag-chips" id="qTagChips"></span>
-          <button type="button" class="q-tag-add" id="qTagAdd" aria-label="快捷添加标签"><svg><use href="#i-plus"></use></svg><span>添加标签</span></button>
-          <div class="q-tag-editor hidden" id="qTagEditor">
-            <div class="q-tag-suggest" id="qTagSuggest"></div>
-            <div class="q-tag-input-row">
-              <input type="text" id="qTagInput" maxlength="20" placeholder="输入标签名，按回车添加" aria-label="标签名称" autocomplete="off">
-              <button type="button" class="btn btn-primary btn-sm" id="qTagSubmit">添加</button>
-              <button type="button" class="btn btn-ghost btn-sm" id="qTagDone">完成</button>
-            </div>
           </div>
         </div>
         <div class="q-stem" id="qStem"></div>
@@ -11144,8 +11145,16 @@ window.QUIZ = {
     applyQuestionScale();
   }
 
-  var APP_VERSION = 'v1.11.0';
+  var APP_VERSION = 'v1.12.0';
   var CHANGELOG = [
+    {
+      version: 'v1.12.0',
+      round: 12,
+      changes: [
+        '答题页“标签”入口并入顶部标签行，与题目标签、错题目录并排显示，减少一整行空白',
+        '标签编辑弹层展开时仍自动换行显示在下方，添加、选择标签功能保持不变'
+      ]
+    },
     {
       version: 'v1.11.0',
       round: 11,
