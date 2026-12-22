@@ -2298,6 +2298,20 @@ body.rail-ai-drawer-open .rail-ai-fab { opacity: 0; pointer-events: none; transf
   font-weight: 700;
   letter-spacing: 0;
 }
+.rail-ai-saved-banner {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-bottom: 9px;
+  padding: 7px 10px;
+  border-radius: 8px;
+  color: var(--brand);
+  background: var(--brand-soft);
+  font-size: 11px;
+  font-weight: 700;
+  line-height: 1.4;
+}
+.rail-ai-saved-banner svg { width: 13px; height: 13px; flex: none; }
 .rail-ai-card-body { padding: 13px 14px 12px; font-size: 13px; line-height: 1.78; overflow-wrap: anywhere; }
 .rail-ai-card-body > :first-child { margin-top: 0; }
 .rail-ai-card-body > :last-child { margin-bottom: 0; }
@@ -3321,7 +3335,7 @@ html[data-theme="dark"] #favBtn.active { color: #fbc84a; border-color: rgba(245,
   <section class="view view-home" id="view-home">
     <div class="hero">
       <div class="hero-main">
-        <button type="button" class="hero-badge version-badge" id="versionBtn" title="查看版本更新日志"><span class="pulse-dot"></span> 2026 版 · 纯净分享版 <b id="appVersionLabel">v1.12.0</b><svg><use href="#i-chevron-down"></use></svg></button>
+        <button type="button" class="hero-badge version-badge" id="versionBtn" title="查看版本更新日志"><span class="pulse-dot"></span> 2026 版 · 纯净分享版 <b id="appVersionLabel">v1.13.0</b><svg><use href="#i-chevron-down"></use></svg></button>
         <h1>铁路货运<em>学习站</em></h1>
         <p class="hero-sub">按等级、专题、题型练习，支持随机抽题和模拟考试；也可以导入自己的 Word / Excel / PDF 题库。</p>
         <div class="hero-btns">
@@ -4699,7 +4713,10 @@ window.QUIZ = {
     Object.keys(raw).forEach(function (qid) {
       var v = raw[qid], text = typeof v === 'string' ? v : (v && typeof v.text === 'string' ? v.text : '');
       if (!text.trim()) return;
-      out[qid] = { text: text, ts: Number(v && v.ts) || Date.now(), mode: (v && v.mode) || '' };
+      var note = { text: text, ts: Number(v && v.ts) || Date.now(), mode: (v && v.mode) || '' };
+      if (v && v.search && typeof v.search === 'object') note.search = v.search;
+      if (v && Array.isArray(v.localList)) note.localList = v.localList;
+      out[qid] = note;
     });
     return out;
   }
@@ -6591,7 +6608,7 @@ window.QUIZ = {
     }
     try {
       window.dispatchEvent(new CustomEvent('rail:question', {
-        detail: { q: q, chosen: p.answers[q.id] || null, source: 'practice' }
+        detail: { q: q, chosen: p.answers[q.id] || null, source: 'practice', mode: p.mode }
       }));
     } catch (e) {}
   }
@@ -11145,8 +11162,17 @@ window.QUIZ = {
     applyQuestionScale();
   }
 
-  var APP_VERSION = 'v1.12.0';
+  var APP_VERSION = 'v1.13.0';
   var CHANGELOG = [
+    {
+      version: 'v1.13.0',
+      round: 13,
+      changes: [
+        'AI 核对/解析结果按题目保存在本地，切换到下一题再返回时自动恢复上次解析，不再重复调用接口',
+        '返回已解析题目时可继续追问、复制或点“重新核对”刷新结果，刷新页面或重新进入练习也能恢复',
+        '已保存解析会显示保存时间，历史记录中的解析仍可随时编辑或添加'
+      ]
+    },
     {
       version: 'v1.12.0',
       round: 12,
@@ -12158,13 +12184,19 @@ window.QUIZ = {
       if (currentQuestion() === q) renderExplanation(q);
       return true;
     },
-    saveAiAnalysis: function (id, text, mode) {
+    getAiAnalysis: function (id) {
+      return store.aiNotes && store.aiNotes[id] ? store.aiNotes[id] : null;
+    },
+    saveAiAnalysis: function (id, text, mode, extra) {
       var q = Q_BY_ID.get(id);
       if (!q) return false;
       var next = String(text || '').replace(/\r\n?/g, '\n').trim();
       if (!next) return false;
       store.aiNotes = store.aiNotes || {};
-      store.aiNotes[id] = { text: next, ts: Date.now(), mode: mode || 'check' };
+      var note = { text: next, ts: Date.now(), mode: mode || 'check' };
+      if (extra && extra.search && typeof extra.search === 'object') note.search = extra.search;
+      if (extra && Array.isArray(extra.localList)) note.localList = extra.localList;
+      store.aiNotes[id] = note;
       saveStore();
       if (state.view === 'wrong' && state.historyTab !== 'fav') renderWrong();
       return true;
@@ -14182,6 +14214,46 @@ window.QUIZ = {
     card.verdict.innerHTML = '';
   }
 
+  function savedNoteFor(q) {
+    if (!q || !window.RailApp || typeof window.RailApp.getAiAnalysis !== 'function') return null;
+    var note = window.RailApp.getAiAnalysis(q.id);
+    return note && typeof note.text === 'string' && note.text.trim() ? note : null;
+  }
+
+  function savedNoteTime(ts) {
+    var d = new Date(Number(ts) || Date.now());
+    if (isNaN(d.getTime())) return '';
+    function p(n) { return n < 10 ? '0' + n : '' + n; }
+    return p(d.getMonth() + 1) + '-' + p(d.getDate()) + ' ' + p(d.getHours()) + ':' + p(d.getMinutes());
+  }
+
+  function restoreSavedConversation(q, note) {
+    if (!q || !note || !note.text) return false;
+    resetConversation();
+    state.messagesStarted = true;
+    var mode = note.mode || 'check';
+    state.lastMode = mode;
+    state.lastSearch = note.search || null;
+    state.searchInfo = note.search || null;
+    state.currentSources = (note.search && note.search.results) || [];
+    var card = addAssistantCard();
+    renderAssistant(card, note.text, false, note.search || null, note.localList || []);
+    if (card.cacheTag) {
+      card.cacheTag.classList.remove('hidden');
+      card.cacheTag.textContent = '已保存解析';
+    }
+    var banner = document.createElement('div');
+    banner.className = 'rail-ai-saved-banner';
+    banner.innerHTML = '<svg><use href="#i-file"></use></svg><span>已保存的 AI 解析 · ' + savedNoteTime(note.ts) + '</span>';
+    card.content.insertBefore(banner, card.content.firstChild);
+    addCardFooter(card, note.text, { mode: mode });
+    state.history.push({ role: 'user', content: modeLabel(mode) });
+    state.history.push({ role: 'assistant', content: note.text });
+    setBusy(false);
+    scrollBottom();
+    return true;
+  }
+
   function addCardFooter(card, text, opts) {
     if (!card || !card.foot) return;
     var q = state.currentQ;
@@ -14322,7 +14394,9 @@ window.QUIZ = {
             card.cacheTag.classList.remove('hidden');
             card.cacheTag.textContent = '本地缓存';
             addCardFooter(card, entry.text, { mode: mode });
-            if (q && mode !== 'free' && window.RailApp && window.RailApp.saveAiAnalysis) window.RailApp.saveAiAnalysis(q.id, entry.text, mode);
+            if (q && mode !== 'free' && window.RailApp && window.RailApp.saveAiAnalysis) {
+              window.RailApp.saveAiAnalysis(q.id, entry.text, mode, { search: search, localList: q ? localSources(q) : [] });
+            }
             state.history.push({ role: 'user', content: display });
             state.history.push({ role: 'assistant', content: entry.text });
             setBusy(false);
@@ -14379,7 +14453,9 @@ window.QUIZ = {
       state.history.push({ role: 'user', content: historyUser });
       state.history.push({ role: 'assistant', content: text });
       setBusy(false);
-      if (q && mode !== 'free' && window.RailApp && window.RailApp.saveAiAnalysis) window.RailApp.saveAiAnalysis(q.id, text, mode);
+      if (q && mode !== 'free' && window.RailApp && window.RailApp.saveAiAnalysis) {
+        window.RailApp.saveAiAnalysis(q.id, text, mode, { search: search, localList: localList });
+      }
       if (key) cachePut({ key: key, qid: q ? q.id : '', mode: mode, text: text, ts: Date.now(), model: state.settings.model });
     }).catch(function (err) {
       setBusy(false);
@@ -14883,14 +14959,25 @@ window.QUIZ = {
       if (!q) { toast('请先打开一道题', 'bad'); return; }
       var host = opts.host || defaultHost();
       var wasOpen = isOpen();
-      if (state.host !== host) {
+      var hostChanged = state.host !== host;
+      var sameQ = !!(state.currentQ && state.currentQ.id === q.id);
+      var qChanged = !sameQ;
+      var freshOpen = !wasOpen;
+      var needFresh = freshOpen || qChanged || hostChanged;
+      if (hostChanged) {
         if (wasOpen) closeDrawer();
         resetConversation();
-      } else if (!wasOpen && opts.auto) {
+      } else if ((freshOpen && (opts.auto || opts.saved)) || qChanged || opts.saved) {
         resetConversation();
       }
       if (!mount(host)) { toast('当前界面无法展开 AI 面板', 'bad'); return; }
       setQuestion(q, opts.chosen);
+      var saved = savedNoteFor(q);
+      if (saved && !opts.force && (opts.saved || (opts.auto && needFresh) || (!opts.auto && !state.messagesStarted))) {
+        restoreSavedConversation(q, saved);
+        openDrawer();
+        return;
+      }
       openDrawer();
       if (opts.auto) {
         setTimeout(function () { run(opts.auto, null, { force: !!opts.force }); }, 40);
@@ -15022,10 +15109,20 @@ window.QUIZ = {
       var d = e && e.detail;
       if (!d || !d.q) return;
       var oldId = state.currentQ && state.currentQ.id;
-      if (oldId && d.q.id !== oldId && isOpen()) closeDrawer();
+      var changed = !oldId || d.q.id !== oldId;
+      if (changed) {
+        if (isOpen()) closeDrawer();
+        resetConversation();
+      }
       state.currentQ = d.q;
       state.currentChosen = d.chosen || null;
       refreshContext();
+      if (changed && d.source === 'practice' && d.mode !== 'exam') {
+        var saved = savedNoteFor(d.q);
+        if (saved) {
+          window.RailAI.open({ host: 'practice', qid: d.q.id, chosen: d.chosen, saved: true });
+        }
+      }
     });
   }
 
