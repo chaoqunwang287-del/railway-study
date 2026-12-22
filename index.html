@@ -3220,14 +3220,20 @@ body.rail-ai-drawer-open .rail-ai-fab { opacity: 0; pointer-events: none; transf
 .folder-inline-create input { flex: 1; min-width: 0; padding: 8px 10px; border: 1px solid var(--line); border-radius: 8px; background: var(--surface); color: var(--ink); font: inherit; font-size: 12px; }
 .folder-move-note { color: var(--muted); font-size: 11px; }
 .folder-name-input { width: 100%; margin: 10px 0; padding: 10px 12px; border: 1px solid var(--line); border-radius: 9px; background: var(--surface); color: var(--ink); font: inherit; font-size: 13px; }
-.practice-folder-row { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; margin: 0 0 16px; padding: 8px 10px; border: 1px solid var(--line); border-radius: 10px; background: var(--surface-2); }
-.practice-folder-label { display: inline-flex; align-items: center; gap: 6px; color: var(--ink-2); font-size: 11.5px; font-weight: 800; white-space: nowrap; }
-.practice-folder-label svg { width: 14px; height: 14px; color: var(--brand); }
-.practice-folder-select { width: auto; max-width: 240px; height: 32px; padding: 0 28px 0 10px; border-radius: 8px; font-size: 12px; }
-.practice-folder-hint { margin-left: auto; color: var(--muted); font-size: 10.5px; }
-@media (max-width: 640px) {
-  .practice-folder-select { flex: 1; min-width: 130px; max-width: none; }
-  .practice-folder-hint { width: 100%; margin-left: 0; }
+.q-folder-chip { display: inline-flex; align-items: center; gap: 3px; max-width: 205px; height: 23px; padding: 0 3px 0 7px; border: 1px solid var(--line); border-radius: 999px; color: var(--ink-2); background: var(--surface-2); font-size: 10.5px; white-space: nowrap; }
+.q-folder-chip > svg { flex: none; width: 12px; height: 12px; color: var(--brand); }
+.q-folder-label { flex: none; color: var(--muted); font-size: 10px; font-weight: 700; }
+.q-folder-select-wrap { position: relative; display: inline-flex; align-items: center; min-width: 0; max-width: 132px; }
+.q-folder-select-wrap select { width: auto; min-width: 44px; max-width: 132px; height: 21px; padding: 0 16px 0 2px; overflow: hidden; border: 0; border-radius: 6px; color: var(--ink); background: transparent; font: inherit; font-size: 11px; font-weight: 600; text-overflow: ellipsis; appearance: none; -webkit-appearance: none; cursor: pointer; }
+.q-folder-select-wrap select:focus-visible { outline: 2px solid color-mix(in srgb, var(--brand) 28%, transparent); outline-offset: 1px; }
+.q-folder-select-wrap > svg { position: absolute; top: 50%; right: 2px; width: 10px; height: 10px; color: var(--muted); pointer-events: none; transform: translateY(-50%); }
+.q-folder-add { display: inline-flex; align-items: center; justify-content: center; flex: none; width: 19px; height: 19px; border-radius: 50%; color: var(--brand); background: var(--brand-soft); }
+.q-folder-add:hover { color: #fff; background: var(--brand); }
+.q-folder-add svg { width: 12px; height: 12px; }
+@media (max-width: 520px) {
+  .q-folder-label { display: none; }
+  .q-folder-chip { max-width: 178px; }
+  .q-folder-select-wrap, .q-folder-select-wrap select { max-width: 112px; }
 }
 #favBtn .fav-star { font-size: 17px; line-height: 1; }
 #favBtn .fav-label { display: inline; }
@@ -3314,7 +3320,7 @@ html[data-theme="dark"] #favBtn.active { color: #fbc84a; border-color: rgba(245,
   <section class="view view-home" id="view-home">
     <div class="hero">
       <div class="hero-main">
-        <button type="button" class="hero-badge version-badge" id="versionBtn" title="查看版本更新日志"><span class="pulse-dot"></span> 2026 版 · 纯净分享版 <b id="appVersionLabel">v1.10.0</b><svg><use href="#i-chevron-down"></use></svg></button>
+        <button type="button" class="hero-badge version-badge" id="versionBtn" title="查看版本更新日志"><span class="pulse-dot"></span> 2026 版 · 纯净分享版 <b id="appVersionLabel">v1.11.0</b><svg><use href="#i-chevron-down"></use></svg></button>
         <h1>铁路货运<em>学习站</em></h1>
         <p class="hero-sub">按等级、专题、题型练习，支持随机抽题和模拟考试；也可以导入自己的 Word / Excel / PDF 题库。</p>
         <div class="hero-btns">
@@ -3450,6 +3456,15 @@ html[data-theme="dark"] #favBtn.active { color: #fbc84a; border-color: rgba(245,
           <span class="tag tag-part hidden" id="qPart">题库</span>
           <span class="tag tag-ghost" id="qCat">专题</span>
           <span class="tag tag-type" id="qType">单选题</span>
+          <span class="q-folder-chip" id="practiceFolderRow" title="答错或点「不会」时自动归入所选错题目录">
+            <svg><use href="#i-book"></use></svg>
+            <span class="q-folder-label">错题</span>
+            <span class="q-folder-select-wrap">
+              <select id="practiceWrongFolder" aria-label="本题错题归入目录"></select>
+              <svg><use href="#i-chevron-down"></use></svg>
+            </span>
+            <button type="button" class="q-folder-add" id="practiceNewWrongFolder" title="新建错题目录" aria-label="新建错题目录"><svg><use href="#i-plus"></use></svg></button>
+          </span>
           <span class="q-no" id="qNo">第 1 题</span>
           <button type="button" class="rail-ai-qbtn" id="railAiQBtn"><svg><use href="#i-spark"></use></svg>AI 核对</button>
           <span class="font-size-ctrl" role="group" aria-label="题目字体大小">
@@ -3485,12 +3500,6 @@ html[data-theme="dark"] #favBtn.active { color: #fbc84a; border-color: rgba(245,
               <button type="button" class="btn btn-ghost btn-sm" id="qTagDone">完成</button>
             </div>
           </div>
-        </div>
-        <div class="practice-folder-row" id="practiceFolderRow">
-          <span class="practice-folder-label"><svg><use href="#i-book"></use></svg>错题目录</span>
-          <select class="select practice-folder-select" id="practiceWrongFolder" aria-label="本题错题归入目录"></select>
-          <button type="button" class="btn btn-soft btn-sm" id="practiceNewWrongFolder"><svg><use href="#i-plus"></use></svg>新建目录</button>
-          <span class="practice-folder-hint" id="practiceWrongFolderHint">答错或点「不会」时自动归入</span>
         </div>
         <div class="q-stem" id="qStem"></div>
         <div class="options" id="qOptions"></div>
@@ -5889,16 +5898,18 @@ window.QUIZ = {
     if (!sel || !state.practice) return;
     var current = state.practice.wrongFolderId || '';
     if (current && !wrongFolderExists(current)) current = '';
-    var html = '<option value="">未分类（不自动归类）</option>';
+    var html = '<option value="">未分类</option>';
     (store.wrongFolders || []).forEach(function (f) {
       html += '<option value="' + esc(f.id) + '">' + esc(f.name) + '</option>';
     });
     sel.innerHTML = html;
     sel.value = current;
-    var hint = $('#practiceWrongFolderHint');
-    if (hint) hint.textContent = current
+    var tip = current
       ? '答错或点「不会」时归入「' + wrongFolderName(current) + '」'
-      : '答错或点「不会」时不自动归类';
+      : '未分类：答错或点「不会」时不自动归类';
+    sel.title = tip;
+    var chip = $('#practiceFolderRow');
+    if (chip) chip.title = tip;
   }
 
   function renderHomeProgress() {
@@ -11133,8 +11144,16 @@ window.QUIZ = {
     applyQuestionScale();
   }
 
-  var APP_VERSION = 'v1.10.0';
+  var APP_VERSION = 'v1.11.0';
   var CHANGELOG = [
+    {
+      version: 'v1.11.0',
+      round: 11,
+      changes: [
+        '答题页“错题目录”选择器并入顶部标签行，改为紧凑胶囊样式，页面更简洁',
+        '保留下拉切换目录与一键新建目录，答错和点“不会”时仍会自动归入所选目录'
+      ]
+    },
     {
       version: 'v1.10.0',
       round: 10,
