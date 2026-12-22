@@ -3335,7 +3335,7 @@ html[data-theme="dark"] #favBtn.active { color: #fbc84a; border-color: rgba(245,
   <section class="view view-home" id="view-home">
     <div class="hero">
       <div class="hero-main">
-<button type="button" class="hero-badge version-badge" id="versionBtn" title="查看版本更新日志"><span class="pulse-dot"></span> 2026 版 · 纯净分享版 <b id="appVersionLabel">v1.14.0</b><svg><use href="#i-chevron-down"></use></svg></button>
+<button type="button" class="hero-badge version-badge" id="versionBtn" title="查看版本更新日志"><span class="pulse-dot"></span> 2026 版 · 纯净分享版 <b id="appVersionLabel">v1.14.1</b><svg><use href="#i-chevron-down"></use></svg></button>
         <h1>铁路货运<em>学习站</em></h1>
         <p class="hero-sub">按等级、专题、题型练习，支持随机抽题和模拟考试；也可以导入自己的 Word / Excel / PDF 题库。</p>
         <div class="hero-btns">
@@ -5019,8 +5019,26 @@ window.QUIZ = {
     var text = await res.text();
     if (!res.ok) {
       var msg = text;
-      try { msg = JSON.parse(text).message || text; } catch (e) {}
-      throw new Error('GitHub ' + res.status + '：' + String(msg).slice(0, 140));
+      try {
+        var detail = JSON.parse(text);
+        msg = detail.message || text;
+        if (Array.isArray(detail.errors) && detail.errors.length) {
+          var parts = [];
+          for (var ei = 0; ei < detail.errors.length; ei++) {
+            var er = detail.errors[ei];
+            if (!er) continue;
+            if (typeof er === 'string') { parts.push(er); continue; }
+            var one = [];
+            if (er.resource) one.push(er.resource);
+            if (er.field) one.push(er.field);
+            if (er.code) one.push(er.code);
+            if (er.message) one.push(er.message);
+            parts.push(one.join(' ') || JSON.stringify(er));
+          }
+          if (parts.length) msg = String(msg) + '（' + parts.join('；') + '）';
+        }
+      } catch (e) {}
+      throw new Error('GitHub ' + res.status + '：' + String(msg).slice(0, 240));
     }
     try { return JSON.parse(text); } catch (e) { return {}; }
   }
@@ -5146,7 +5164,10 @@ window.QUIZ = {
       var payload = await syncPayload();
       var files = {};
       files[payload.name] = { content: payload.content };
-      files[payload.name === SYNC_FILE_GZ ? SYNC_FILE_RAW : SYNC_FILE_GZ] = null;
+      if (payload.name === SYNC_FILE_RAW) {
+        var info = await syncApi('/gists/' + syncGist());
+        if (info.files && info.files[SYNC_FILE_GZ]) files[SYNC_FILE_GZ] = null;
+      }
       await syncApi('/gists/' + syncGist(), {
         method: 'PATCH',
         body: JSON.stringify({ description: SYNC_DESC, files: files })
@@ -5209,7 +5230,6 @@ window.QUIZ = {
       var payload = await syncPayload();
       var files = {};
       files[payload.name] = { content: payload.content };
-      files[payload.name === SYNC_FILE_GZ ? SYNC_FILE_RAW : SYNC_FILE_GZ] = null;
       var gist = await syncApi('/gists', {
         method: 'POST',
         body: JSON.stringify({ description: SYNC_DESC, public: false, files: files })
@@ -11186,15 +11206,16 @@ window.QUIZ = {
     applyQuestionScale();
   }
 
-  var APP_VERSION = 'v1.14.0';
+  var APP_VERSION = 'v1.14.1';
   var CHANGELOG = [
     {
-      version: 'v1.14.0',
+      version: 'v1.14.1',
       round: 14,
       changes: [
         'GitHub 同步扩展：学习数据、AI 接口设置（含 API Key、模型、联网检索设置）和规章资料库一起同步',
         '另一台设备填入同一 Token 和同步码并下载后即可直接使用 AI 配置和规章，无需重新填写 API 或重新导入规章',
-        '修改 AI 设置或导入、删除规章后自动安排上传；手动导出进度备份仍只保存学习数据'
+        '修改 AI 设置或导入、删除规章后自动安排上传；手动导出进度备份仍只保存学习数据',
+        '修复云端上传 422 校验失败：不再提交不存在的旧缓存文件，并显示接口返回的详细错误'
       ]
     },
     {
