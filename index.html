@@ -3335,7 +3335,7 @@ html[data-theme="dark"] #favBtn.active { color: #fbc84a; border-color: rgba(245,
   <section class="view view-home" id="view-home">
     <div class="hero">
       <div class="hero-main">
-        <button type="button" class="hero-badge version-badge" id="versionBtn" title="查看版本更新日志"><span class="pulse-dot"></span> 2026 版 · 纯净分享版 <b id="appVersionLabel">v1.13.0</b><svg><use href="#i-chevron-down"></use></svg></button>
+<button type="button" class="hero-badge version-badge" id="versionBtn" title="查看版本更新日志"><span class="pulse-dot"></span> 2026 版 · 纯净分享版 <b id="appVersionLabel">v1.14.0</b><svg><use href="#i-chevron-down"></use></svg></button>
         <h1>铁路货运<em>学习站</em></h1>
         <p class="hero-sub">按等级、专题、题型练习，支持随机抽题和模拟考试；也可以导入自己的 Word / Excel / PDF 题库。</p>
         <div class="hero-btns">
@@ -4975,7 +4975,7 @@ window.QUIZ = {
   var SYNC_API = (window.__RAIL_SYNC_API__ || 'https://api.github.com');
   var SYNC_TOKEN_KEY = 'rail_sync_pureshare_token_v1';
   var SYNC_GIST_KEY = 'rail_sync_pureshare_gist_v1';
-  var SYNC_DESC = '铁路货运学习站 学习数据（自动同步）';
+  var SYNC_DESC = '铁路货运学习站 学习数据、AI 设置与规章（自动同步）';
   var SYNC_FILE_GZ = 'rail-study.json.gz.b64';
   var SYNC_FILE_RAW = 'rail-study.json';
   var syncBusy = false;
@@ -5059,7 +5059,17 @@ window.QUIZ = {
 
   async function syncPayload() {
     var savedAt = (store.settings && store.settings.lastChangeAt) || Date.now();
-    var text = JSON.stringify({ format: 'rail-sync', version: 1, savedAt: savedAt, store: store });
+    var payload = { format: 'rail-sync', version: 2, savedAt: savedAt, store: store };
+    if (window.RailAI && typeof window.RailAI.getSyncData === 'function') {
+      try {
+        var ai = await window.RailAI.getSyncData();
+        if (ai) {
+          if (ai.settings && typeof ai.settings === 'object') payload.aiSettings = ai.settings;
+          if (Array.isArray(ai.docs)) payload.aiDocs = ai.docs;
+        }
+      } catch (e) {}
+    }
+    var text = JSON.stringify(payload);
     var gz = await syncCompress(text);
     if (gz) return { name: SYNC_FILE_GZ, content: syncBase64(gz) };
     return { name: SYNC_FILE_RAW, content: text };
@@ -5084,7 +5094,7 @@ window.QUIZ = {
     return parsed;
   }
 
-  function syncApply(remote) {
+  async function syncApply(remote) {
     if (state.practice && !state.practice.finished) {
       toast('请先结束当前练习，再从云端同步', 'bad');
       return false;
@@ -5096,6 +5106,11 @@ window.QUIZ = {
       state.picked = new Set();
       registerImportedQuestions();
       saveStore();
+      if (window.RailAI && typeof window.RailAI.applySyncData === 'function' && (remote.aiSettings || Array.isArray(remote.aiDocs))) {
+        try {
+          await window.RailAI.applySyncData({ settings: remote.aiSettings, docs: remote.aiDocs });
+        } catch (e) {}
+      }
       applyTheme((store.settings && store.settings.theme) || 'light');
       applyQuestionScale();
       updateNavBadges();
@@ -5131,6 +5146,7 @@ window.QUIZ = {
       var payload = await syncPayload();
       var files = {};
       files[payload.name] = { content: payload.content };
+      files[payload.name === SYNC_FILE_GZ ? SYNC_FILE_RAW : SYNC_FILE_GZ] = null;
       await syncApi('/gists/' + syncGist(), {
         method: 'PATCH',
         body: JSON.stringify({ description: SYNC_DESC, files: files })
@@ -5138,7 +5154,7 @@ window.QUIZ = {
       syncLastAt = Date.now();
       syncLastError = '';
       syncUpdateUI();
-      if (!silent) toast('已上传到云端');
+      if (!silent) toast('已上传到云端（学习数据 + AI 设置 + 规章）');
       return true;
     } catch (err) {
       syncLastError = (err && err.message) || String(err);
@@ -5162,15 +5178,15 @@ window.QUIZ = {
       var localAt = (store.settings && store.settings.lastChangeAt) || 0;
       if (silent) {
         if (remote.savedAt > localAt && !hasLocalProgress()) {
-          syncApply(remote);
-          toast('已从云端载入学习数据');
+          await syncApply(remote);
+          toast('已从云端载入学习数据、AI 设置和规章');
         }
         return true;
       }
       if (remote.savedAt <= localAt && hasLocalProgress()) {
         if (!window.confirm('云端数据不比本机新，仍要用云端覆盖本机吗？')) return false;
       }
-      if (syncApply(remote)) toast('已从云端同步');
+      if (await syncApply(remote)) toast('已从云端同步学习数据、AI 设置和规章');
       return true;
     } catch (err) {
       syncLastError = (err && err.message) || String(err);
@@ -5193,6 +5209,7 @@ window.QUIZ = {
       var payload = await syncPayload();
       var files = {};
       files[payload.name] = { content: payload.content };
+      files[payload.name === SYNC_FILE_GZ ? SYNC_FILE_RAW : SYNC_FILE_GZ] = null;
       var gist = await syncApi('/gists', {
         method: 'POST',
         body: JSON.stringify({ description: SYNC_DESC, public: false, files: files })
@@ -5222,21 +5239,28 @@ window.QUIZ = {
       var localAt = (store.settings && store.settings.lastChangeAt) || 0;
       if (remote.savedAt <= localAt) return;
       if (!hasLocalProgress()) {
-        syncApply(remote);
-        toast('已从云端载入学习数据');
+        await syncApply(remote);
+        toast('已从云端载入学习数据、AI 设置和规章');
         return;
       }
       var ok = await confirmDialog('云端有更新的进度',
         '云端数据（' + syncTime(remote.savedAt) + '）比本机新。要使用云端数据覆盖本机吗？',
         '使用云端', false);
       if (ok) {
-        syncApply(remote);
-        toast('已从云端同步');
+        await syncApply(remote);
+        toast('已从云端同步学习数据、AI 设置和规章');
       }
     } catch (err) {
       syncLastError = (err && err.message) || String(err);
       syncUpdateUI();
     }
+  }
+
+  function syncConfigChanged() {
+    syncUpdateUI();
+    if (!syncConfigured()) return;
+    clearTimeout(syncConfigChanged._t);
+    syncConfigChanged._t = setTimeout(function () { syncAutoPull(); }, 500);
   }
 
   function syncUpdateUI() {
@@ -11162,8 +11186,17 @@ window.QUIZ = {
     applyQuestionScale();
   }
 
-  var APP_VERSION = 'v1.13.0';
+  var APP_VERSION = 'v1.14.0';
   var CHANGELOG = [
+    {
+      version: 'v1.14.0',
+      round: 14,
+      changes: [
+        'GitHub 同步扩展：学习数据、AI 接口设置（含 API Key、模型、联网检索设置）和规章资料库一起同步',
+        '另一台设备填入同一 Token 和同步码并下载后即可直接使用 AI 配置和规章，无需重新填写 API 或重新导入规章',
+        '修改 AI 设置或导入、删除规章后自动安排上传；手动导出进度备份仍只保存学习数据'
+      ]
+    },
     {
       version: 'v1.13.0',
       round: 13,
@@ -11410,7 +11443,7 @@ window.QUIZ = {
       '<div class="modal-head"><div><h2>数据备份</h2><p>导出或导入本机学习数据</p></div>' +
         '<button type="button" class="modal-close" data-close aria-label="关闭"><svg><use href="#i-x"></use></svg></button></div>' +
       '<div class="sync-help"><b>手动备份</b><p>学习数据只保存在当前浏览器。可以导出 JSON 备份，或导出带进度的完整 HTML，复制到其他设备打开后导入。</p></div>' +
-      '<div class="sync-help"><b>云端同步（GitHub Gist）</b><p>把学习数据加密压缩后存到你自己的私有 Gist。两台设备填同一个 Token 和同步码，打开时自动拉取、改动后自动上传。首次同步会以其中一台为准。</p></div>' +
+      '<div class="sync-help"><b>云端同步（GitHub Gist）</b><p>把学习数据、AI 接口设置（含 API Key）和规章资料库压缩后存到你自己的私有 Gist。两台设备填同一个 Token 和同步码，打开时自动拉取、改动后自动上传；首次同步会以其中一台为准。API Key 会随同步保存，请勿把 Token 或同步码分享给他人。</p></div>' +
       '<div class="sync-backup" style="gap:8px">' +
         '<input id="syncTokenInput" type="password" autocomplete="off" placeholder="GitHub Token（gist 权限）" style="flex:1 1 240px;min-width:180px;padding:7px 10px;border:1px solid var(--line);border-radius:8px;background:var(--surface);color:var(--ink);font-size:13px">' +
         '<input id="syncGistInput" type="text" autocomplete="off" placeholder="同步码（gist id，可留空）" style="flex:1 1 240px;min-width:180px;padding:7px 10px;border:1px solid var(--line);border-radius:8px;background:var(--surface);color:var(--ink);font-size:13px">' +
@@ -11430,7 +11463,7 @@ window.QUIZ = {
         '<input type="file" id="syncImportFile" accept=".json,application/json" hidden>' +
         '<span>·</span><button type="button" class="text-btn" id="syncExportHtmlBtn">导出带进度 HTML</button>' +
       '</div>' +
-      '<div class="modal-foot"><span class="modal-note">带进度 HTML 是手动快照；云端同步走 GitHub Gist，不会经过第三方服务器。</span>' +
+      '<div class="modal-foot"><span class="modal-note">带进度 HTML 是手动快照；云端同步走私有 GitHub Gist，会一并同步 AI 设置（含 API Key）与规章资料。</span>' +
         '<button type="button" class="btn btn-ghost" data-close>关闭</button></div>';
     openModal(html);
     $('#syncExportBtn').addEventListener('click', exportSyncBackup);
@@ -11444,13 +11477,13 @@ window.QUIZ = {
     if ($('#syncTokenInput')) {
       $('#syncTokenInput').addEventListener('change', function () {
         try { localStorage.setItem(SYNC_TOKEN_KEY, this.value.trim()); } catch (err) {}
-        syncUpdateUI();
+        syncConfigChanged();
       });
     }
     if ($('#syncGistInput')) {
       $('#syncGistInput').addEventListener('change', function () {
         try { localStorage.setItem(SYNC_GIST_KEY, this.value.trim()); } catch (err) {}
-        syncUpdateUI();
+        syncConfigChanged();
       });
     }
     if ($('#syncCreateBtn')) $('#syncCreateBtn').addEventListener('click', syncCreateGist);
@@ -12187,6 +12220,7 @@ window.QUIZ = {
     getAiAnalysis: function (id) {
       return store.aiNotes && store.aiNotes[id] ? store.aiNotes[id] : null;
     },
+    syncSoon: syncBeforeSave,
     saveAiAnalysis: function (id, text, mode, extra) {
       var q = Q_BY_ID.get(id);
       if (!q) return false;
@@ -12334,6 +12368,8 @@ window.QUIZ = {
   var modelSyncSeq = 0;
   var settingsDraftKeys = {};
   var settingsActiveProvider = '';
+  var docsReady = Promise.resolve();
+  var importingSyncData = false;
 
   function normalizeBaseUrl(url) {
     return String(url || '').trim().replace(/\/+$/, '');
@@ -12770,8 +12806,7 @@ window.QUIZ = {
     row.classList.toggle('hidden', !isDeepSeekEndpoint(pid, base));
   }
 
-  function loadSettings() {
-    var s = lsRead(LS_SETTINGS, {});
+  function normalizeSettings(s) {
     var out = {};
     Object.keys(DEFAULT_SETTINGS).forEach(function (k) {
       out[k] = s && s[k] != null ? s[k] : DEFAULT_SETTINGS[k];
@@ -12813,8 +12848,18 @@ window.QUIZ = {
     return out;
   }
 
+  function loadSettings() {
+    return normalizeSettings(lsRead(LS_SETTINGS, {}));
+  }
+
+  function notifyCloudAiChange() {
+    if (importingSyncData) return;
+    if (window.RailApp && typeof window.RailApp.syncSoon === 'function') window.RailApp.syncSoon();
+  }
+
   function saveSettings() {
     lsWrite(LS_SETTINGS, state.settings);
+    notifyCloudAiChange();
   }
 
   function toast(msg, kind) {
@@ -12962,6 +13007,7 @@ window.QUIZ = {
   }
 
   function syncDocs() {
+    notifyCloudAiChange();
     return dbClear('docs').then(function () {
       return Promise.all(state.docs.map(function (d) { return dbPut('docs', d); }));
     }).catch(function () {
@@ -14509,7 +14555,7 @@ window.QUIZ = {
           '<div class="rail-ai-field"><label>接口地址</label><input type="url" id="railAiBaseUrl" value="' + esc(s.baseUrl) + '" placeholder="https://api.deepseek.com" autocomplete="off" spellcheck="false">' +
             '<small>OpenAI 兼容接口。选择预设会自动填入地址；模型列表会从接口的 /models 自动同步（需要接口支持 CORS）。模型下拉里会同时列出其他主流服务商的模型，选中后会自动切换服务商和地址；切换服务商时会自动保存当前 API Key，并恢复该服务商上次填写的 API Key，不会清空。</small></div>' +
           '<div class="rail-ai-field"><label>API Key</label><input type="password" id="railAiKey" value="' + esc(s.apiKey) + '" placeholder="sk-…" autocomplete="off" spellcheck="false">' +
-            '<small>只保存在本机浏览器 localStorage，不会写入题库、导出文件或云端。共用电脑请勿保存。</small></div>' +
+            '<small>保存在本机浏览器 localStorage；开启 GitHub Gist 云端同步后会随同步数据写入你的私有 Gist。共用电脑请勿保存。</small></div>' +
           '<label class="rail-ai-check"><input type="checkbox" id="railAiStrict"' + (s.strict ? ' checked' : '') + '><span><b>严格核对模式</b><span>没有规章原文时，置信度不得标为“高”，条款号标注“待核实”。建议保持开启。</span></span></label>' +
           '<label class="rail-ai-check"><input type="checkbox" id="railAiUseLib"' + (s.useLibrary ? ' checked' : '') + '><span><b>自动检索规章资料库</b><span>每次核对时，从已导入的规章原文中检索相关条文，随问题一起发送。</span></span></label>' +
           '<label class="rail-ai-check"><input type="checkbox" id="railAiAutoExplain"' + (s.autoExplain !== false ? ' checked' : '') + '><span><b>做错题自动 AI 解析</b><span>练习中答错或点“不会”看答案后，自动展开 AI 面板并重点解析错因；需要先配置 AI 接口。</span></span></label>' +
@@ -14525,7 +14571,7 @@ window.QUIZ = {
             '</div>' +
             '<div class="rail-ai-field"><label>搜索接口地址（可选）</label><input type="url" id="railAiSearchBaseUrl" value="' + esc(s.searchBaseUrl) + '" placeholder="留空使用官方地址；可填支持 CORS 的代理地址" autocomplete="off" spellcheck="false"></div>' +
             '<div class="rail-ai-search-test"><button type="button" class="btn btn-soft btn-sm" id="railAiTestSearch">测试搜索</button><span id="railAiSearchStatus"></span></div>' +
-            '<small>搜索摘要只作为规章线索，优先采用 gov.cn、nra.gov.cn、mot.gov.cn 等官方来源。联网检索会把题干关键词发送给搜索服务；搜索 Key 只保存在本机浏览器，可在 Tavily、博查、Serper 官网申请。浏览器直连搜索接口可能受跨域限制，必要时填写代理地址。</small>' +
+            '<small>搜索摘要只作为规章线索，优先采用 gov.cn、nra.gov.cn、mot.gov.cn 等官方来源。联网检索会把题干关键词发送给搜索服务；搜索 Key 默认保存在本机浏览器，开启云端同步后会随同步数据写入私有 Gist，可在 Tavily、博查、Serper 官网申请。浏览器直连搜索接口可能受跨域限制，必要时填写代理地址。</small>' +
           '</div>' +
           '<div class="rail-ai-lib-head"><strong>规章资料库</strong><span id="railAiLibCount">' + state.docs.length + ' 份 / ' + state.docs.reduce(function (a, d) { return a + (d.text || '').length; }, 0).toLocaleString() + ' 字</span></div>' +
           '<div class="rail-ai-lib-list" id="railAiLibList"></div>' +
@@ -14951,6 +14997,68 @@ window.QUIZ = {
     input.click();
   }
 
+  function normalizeSyncDocs(list) {
+    var out = [];
+    var seen = {};
+    (Array.isArray(list) ? list : []).forEach(function (d) {
+      if (!d || typeof d !== 'object') return;
+      var text = String(d.text || '').replace(/\r\n?/g, '\n').trim();
+      if (!text) return;
+      var id = String(d.id || 'doc-' + Date.now().toString(36) + '-' + Math.random().toString(36).slice(2, 7));
+      while (seen[id]) id = id + '-' + Math.random().toString(36).slice(2, 5);
+      seen[id] = true;
+      out.push({
+        id: id,
+        name: String(d.name || text.split('\n')[0] || '未命名规章').slice(0, 120),
+        text: text,
+        chars: text.length,
+        addedAt: Number(d.addedAt) || Date.now()
+      });
+    });
+    out.sort(function (a, b) { return (b.addedAt || 0) - (a.addedAt || 0); });
+    return out;
+  }
+
+  function getSyncDataForSync() {
+    return (docsReady || Promise.resolve()).catch(function () {}).then(function () {
+      return {
+        settings: getSettingsForApp(),
+        docs: state.docs.map(function (d) {
+          return { id: d.id, name: d.name, text: d.text, chars: (d.text || '').length, addedAt: d.addedAt || 0 };
+        })
+      };
+    });
+  }
+
+  async function applySyncData(data) {
+    data = data || {};
+    await (docsReady || Promise.resolve()).catch(function () {});
+    importingSyncData = true;
+    try {
+      var changed = false;
+      if (data.settings && typeof data.settings === 'object') {
+        state.settings = normalizeSettings(data.settings);
+        settingsDraftKeys = {};
+        lsWrite(LS_SETTINGS, state.settings);
+        changed = true;
+      }
+      if (Array.isArray(data.docs)) {
+        state.docs = normalizeSyncDocs(data.docs);
+        rebuildChunks();
+        await syncDocs().catch(function () {});
+        if ($('#railAiLibList')) renderLibList();
+        changed = true;
+      }
+      if (changed) {
+        refreshContext();
+        syncButtons();
+        if (!state.messagesStarted && $('#railAiBody')) renderWelcome();
+      }
+    } finally {
+      importingSyncData = false;
+    }
+  }
+
   /* ---------------- 公共 API ---------------- */
   window.RailAI = {
     open: function (opts) {
@@ -14991,7 +15099,9 @@ window.QUIZ = {
     extractRuleFile: extractRuleFile,
     getSettings: getSettingsForApp,
     updateSettings: updateSettingsFromApp,
-    importRules: importRulesFromApp
+    importRules: importRulesFromApp,
+    getSyncData: getSyncDataForSync,
+    applySyncData: applySyncData
   };
   if (window.RailApp) window.RailApp.extractRuleFile = extractRuleFile;
 
@@ -15161,7 +15271,7 @@ window.QUIZ = {
   function init() {
     state.drawerEl = $('#railAiDrawer');
     bind();
-    loadDocs();
+    docsReady = loadDocs().catch(function () {});
     syncButtons();
     var modalRoot = $('#modalRoot');
     if (window.MutationObserver && modalRoot) {
