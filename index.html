@@ -3220,6 +3220,15 @@ body.rail-ai-drawer-open .rail-ai-fab { opacity: 0; pointer-events: none; transf
 .folder-inline-create input { flex: 1; min-width: 0; padding: 8px 10px; border: 1px solid var(--line); border-radius: 8px; background: var(--surface); color: var(--ink); font: inherit; font-size: 12px; }
 .folder-move-note { color: var(--muted); font-size: 11px; }
 .folder-name-input { width: 100%; margin: 10px 0; padding: 10px 12px; border: 1px solid var(--line); border-radius: 9px; background: var(--surface); color: var(--ink); font: inherit; font-size: 13px; }
+.practice-folder-row { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; margin: 0 0 16px; padding: 8px 10px; border: 1px solid var(--line); border-radius: 10px; background: var(--surface-2); }
+.practice-folder-label { display: inline-flex; align-items: center; gap: 6px; color: var(--ink-2); font-size: 11.5px; font-weight: 800; white-space: nowrap; }
+.practice-folder-label svg { width: 14px; height: 14px; color: var(--brand); }
+.practice-folder-select { width: auto; max-width: 240px; height: 32px; padding: 0 28px 0 10px; border-radius: 8px; font-size: 12px; }
+.practice-folder-hint { margin-left: auto; color: var(--muted); font-size: 10.5px; }
+@media (max-width: 640px) {
+  .practice-folder-select { flex: 1; min-width: 130px; max-width: none; }
+  .practice-folder-hint { width: 100%; margin-left: 0; }
+}
 #favBtn .fav-star { font-size: 17px; line-height: 1; }
 #favBtn .fav-label { display: inline; }
 #favBtn.active { color: #a16207; border-color: rgba(245, 158, 11, .42); background: #fff7df; }
@@ -3305,7 +3314,7 @@ html[data-theme="dark"] #favBtn.active { color: #fbc84a; border-color: rgba(245,
   <section class="view view-home" id="view-home">
     <div class="hero">
       <div class="hero-main">
-        <button type="button" class="hero-badge version-badge" id="versionBtn" title="查看版本更新日志"><span class="pulse-dot"></span> 2026 版 · 纯净分享版 <b id="appVersionLabel">v1.9.0</b><svg><use href="#i-chevron-down"></use></svg></button>
+        <button type="button" class="hero-badge version-badge" id="versionBtn" title="查看版本更新日志"><span class="pulse-dot"></span> 2026 版 · 纯净分享版 <b id="appVersionLabel">v1.10.0</b><svg><use href="#i-chevron-down"></use></svg></button>
         <h1>铁路货运<em>学习站</em></h1>
         <p class="hero-sub">按等级、专题、题型练习，支持随机抽题和模拟考试；也可以导入自己的 Word / Excel / PDF 题库。</p>
         <div class="hero-btns">
@@ -3476,6 +3485,12 @@ html[data-theme="dark"] #favBtn.active { color: #fbc84a; border-color: rgba(245,
               <button type="button" class="btn btn-ghost btn-sm" id="qTagDone">完成</button>
             </div>
           </div>
+        </div>
+        <div class="practice-folder-row" id="practiceFolderRow">
+          <span class="practice-folder-label"><svg><use href="#i-book"></use></svg>错题目录</span>
+          <select class="select practice-folder-select" id="practiceWrongFolder" aria-label="本题错题归入目录"></select>
+          <button type="button" class="btn btn-soft btn-sm" id="practiceNewWrongFolder"><svg><use href="#i-plus"></use></svg>新建目录</button>
+          <span class="practice-folder-hint" id="practiceWrongFolderHint">答错或点「不会」时自动归入</span>
         </div>
         <div class="q-stem" id="qStem"></div>
         <div class="options" id="qOptions"></div>
@@ -5869,6 +5884,23 @@ window.QUIZ = {
     sel.value = current;
   }
 
+  function renderPracticeWrongFolder() {
+    var sel = $('#practiceWrongFolder');
+    if (!sel || !state.practice) return;
+    var current = state.practice.wrongFolderId || '';
+    if (current && !wrongFolderExists(current)) current = '';
+    var html = '<option value="">未分类（不自动归类）</option>';
+    (store.wrongFolders || []).forEach(function (f) {
+      html += '<option value="' + esc(f.id) + '">' + esc(f.name) + '</option>';
+    });
+    sel.innerHTML = html;
+    sel.value = current;
+    var hint = $('#practiceWrongFolderHint');
+    if (hint) hint.textContent = current
+      ? '答错或点「不会」时归入「' + wrongFolderName(current) + '」'
+      : '答错或点「不会」时不自动归类';
+  }
+
   function renderHomeProgress() {
     var html = PARTS.map(function (p, i) {
       var s = partStats(i);
@@ -6512,6 +6544,7 @@ window.QUIZ = {
     renderQuestionTags(q);
     renderTagButton(q);
     renderFavButton(q);
+    renderPracticeWrongFolder();
 
     if (!p.draft) p.draft = {};
     renderOptions(q);
@@ -11100,8 +11133,16 @@ window.QUIZ = {
     applyQuestionScale();
   }
 
-  var APP_VERSION = 'v1.9.0';
+  var APP_VERSION = 'v1.10.0';
   var CHANGELOG = [
+    {
+      version: 'v1.10.0',
+      round: 10,
+      changes: [
+        '答题页面新增“错题目录”选择器：答题时可直接切换目录或新建目录，答错或点“不会”的题会按当前所选目录自动归类',
+        '在答题页切换目录时，当前已做错的题目会同步移动到新目录；首页与答题页的目录选择保持同步'
+      ]
+    },
     {
       version: 'v1.9.0',
       round: 9,
@@ -11826,6 +11867,35 @@ window.QUIZ = {
       var q = currentQuestion();
       if (!q) return;
       openFavoriteDialog(q.id);
+    });
+    $('#practiceWrongFolder').addEventListener('change', function () {
+      if (!state.practice) return;
+      var value = this.value || '';
+      if (value && !wrongFolderExists(value)) value = '';
+      state.practice.wrongFolderId = value;
+      store.settings.wrongTargetFolder = value;
+      var q = currentQuestion();
+      if (q && store.wrong[q.id]) {
+        if (value) store.wrongFolderMap[q.id] = value;
+        else delete store.wrongFolderMap[q.id];
+      }
+      saveLast();
+      renderPracticeWrongFolder();
+      renderWrongFolderTarget();
+      if (state.view === 'wrong') renderWrong();
+      toast(value ? '当前题目的错题将归入「' + wrongFolderName(value) + '」' : '当前题目的错题暂不自动归类');
+    });
+    $('#practiceNewWrongFolder').addEventListener('click', function () {
+      openFolderNameDialog('wrong', null, function (folder) {
+        if (state.practice) state.practice.wrongFolderId = folder.id;
+        store.settings.wrongTargetFolder = folder.id;
+        var q = currentQuestion();
+        if (q && store.wrong[q.id]) store.wrongFolderMap[q.id] = folder.id;
+        saveLast();
+        renderPracticeWrongFolder();
+        renderWrongFolderTarget();
+        toast('已切换到新目录「' + folder.name + '」');
+      });
     });
     $('#wrongFolderTarget').addEventListener('change', function () {
       var value = this.value || '';
