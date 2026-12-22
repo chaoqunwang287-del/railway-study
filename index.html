@@ -3191,6 +3191,47 @@ body.rail-ai-drawer-open .rail-ai-fab { opacity: 0; pointer-events: none; transf
   .gs-quick-grid { grid-template-columns: 1fr; }
 }
 
+/* 历史记录：错题目录、收藏夹与 AI 解析 */
+.history-tabs { display: inline-flex; width: auto; max-width: 100%; margin-bottom: 14px; }
+.history-tabs button { white-space: nowrap; }
+.control-folder { grid-column: 1 / -1; }
+.folder-target-row { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }
+.folder-target-row .select { flex: 1; min-width: 180px; max-width: 360px; }
+.folder-target-hint { color: var(--muted); font-size: 10.5px; }
+.folder-list { display: flex; flex-direction: column; gap: 12px; }
+.folder-group { overflow: hidden; border: 1px solid var(--line); border-radius: 14px; background: var(--surface); }
+.folder-head { display: flex; align-items: center; gap: 8px; padding: 11px 13px; background: var(--surface-2); cursor: pointer; user-select: none; }
+.folder-head:hover { background: var(--brand-soft); }
+.folder-toggle { flex: none; width: 24px; height: 24px; padding: 0; border: 0; background: transparent; color: var(--muted); font-size: 16px; line-height: 1; cursor: pointer; }
+.folder-name { overflow: hidden; max-width: 55%; color: var(--ink); font-size: 13px; font-weight: 800; text-overflow: ellipsis; white-space: nowrap; }
+.folder-meta { color: var(--muted); font-size: 10.5px; white-space: nowrap; }
+.folder-actions { display: flex; align-items: center; gap: 7px; margin-left: auto; flex: none; }
+.folder-actions .text-btn { font-size: 10.5px; }
+.folder-body { padding: 12px; }
+.folder-body .review-grid { margin: 0; }
+.folder-empty { margin: 0; padding: 16px; border: 1px dashed var(--line); border-radius: 10px; color: var(--muted); font-size: 11.5px; text-align: center; }
+.review-ai { margin-top: 9px; padding: 9px 11px; border: 1px solid color-mix(in srgb, var(--brand) 18%, var(--line)); border-radius: 10px; background: var(--brand-soft); color: var(--ink-2); font-size: 11.5px; line-height: 1.65; }
+.review-ai b { display: block; margin-bottom: 2px; color: var(--brand); font-size: 10px; }
+.review-ai p { display: -webkit-box; margin: 0; overflow: hidden; -webkit-line-clamp: 3; -webkit-box-orient: vertical; }
+.folder-pick-list { display: flex; flex-direction: column; gap: 7px; max-height: 250px; margin: 11px 0; overflow: auto; }
+.folder-pick-option { display: flex; align-items: center; gap: 8px; padding: 8px 10px; border: 1px solid var(--line); border-radius: 9px; background: var(--surface-2); color: var(--ink-2); font-size: 12px; cursor: pointer; }
+.folder-pick-option input { accent-color: var(--brand); }
+.folder-inline-create { display: flex; align-items: center; gap: 7px; margin-top: 10px; }
+.folder-inline-create input { flex: 1; min-width: 0; padding: 8px 10px; border: 1px solid var(--line); border-radius: 8px; background: var(--surface); color: var(--ink); font: inherit; font-size: 12px; }
+.folder-move-note { color: var(--muted); font-size: 11px; }
+.folder-name-input { width: 100%; margin: 10px 0; padding: 10px 12px; border: 1px solid var(--line); border-radius: 9px; background: var(--surface); color: var(--ink); font: inherit; font-size: 13px; }
+#favBtn .fav-star { font-size: 17px; line-height: 1; }
+#favBtn .fav-label { display: inline; }
+#favBtn.active { color: #a16207; border-color: rgba(245, 158, 11, .42); background: #fff7df; }
+#favBtn.active .fav-star { color: #f5b301; }
+html[data-theme="dark"] #favBtn.active { color: #fbc84a; border-color: rgba(245, 158, 11, .35); background: rgba(245, 158, 11, .14); }
+@media (max-width: 640px) {
+  .folder-name { max-width: 45%; }
+  .folder-head { flex-wrap: wrap; }
+  .folder-actions { margin-left: 32px; }
+  #favBtn, #tagBtn, #noteBtn { flex: 1; }
+}
+
 </style>
 </head>
 <body data-view="home">
@@ -3246,7 +3287,7 @@ body.rail-ai-drawer-open .rail-ai-fab { opacity: 0; pointer-events: none; transf
       <button type="button" class="nav-link active" data-nav="home">首页</button>
       <button type="button" class="nav-link" data-nav="banks">题库<span class="nav-badge" id="navBankCount">0</span></button>
       <button type="button" class="nav-link" data-nav="review">背题<span class="nav-badge" id="navNoteCount">0</span></button>
-      <button type="button" class="nav-link" data-nav="wrong">错题本<span class="nav-badge" id="navWrongCount">0</span></button>
+      <button type="button" class="nav-link" data-nav="wrong">历史记录<span class="nav-badge" id="navWrongCount">0</span></button>
       <button type="button" class="nav-link" data-nav="stats">学习统计</button>
     </nav>
     <div class="top-actions">
@@ -3264,7 +3305,7 @@ body.rail-ai-drawer-open .rail-ai-fab { opacity: 0; pointer-events: none; transf
   <section class="view view-home" id="view-home">
     <div class="hero">
       <div class="hero-main">
-        <button type="button" class="hero-badge version-badge" id="versionBtn" title="查看版本更新日志"><span class="pulse-dot"></span> 2026 版 · 纯净分享版 <b id="appVersionLabel">v1.8.0</b><svg><use href="#i-chevron-down"></use></svg></button>
+        <button type="button" class="hero-badge version-badge" id="versionBtn" title="查看版本更新日志"><span class="pulse-dot"></span> 2026 版 · 纯净分享版 <b id="appVersionLabel">v1.9.0</b><svg><use href="#i-chevron-down"></use></svg></button>
         <h1>铁路货运<em>学习站</em></h1>
         <p class="hero-sub">按等级、专题、题型练习，支持随机抽题和模拟考试；也可以导入自己的 Word / Excel / PDF 题库。</p>
         <div class="hero-btns">
@@ -3297,7 +3338,7 @@ body.rail-ai-drawer-open .rail-ai-fab { opacity: 0; pointer-events: none; transf
           </button>
           <button type="button" class="quick-link" id="quickWrong">
             <span class="quick-icon"><svg><use href="#i-book"></use></svg></span>
-            <span class="quick-copy"><span>错题重做</span><small id="quickWrongDesc">暂无错题</small></span>
+            <span class="quick-copy"><span>历史错题</span><small id="quickWrongDesc">暂无错题</small></span>
             <svg class="quick-arrow"><use href="#i-arrow-right"></use></svg>
           </button>
           <button type="button" class="quick-link" id="quickBanks">
@@ -3343,6 +3384,13 @@ body.rail-ai-drawer-open .rail-ai-fab { opacity: 0; pointer-events: none; transf
             <div class="range-head"><label for="countRange">本轮题量</label><span class="range-value" id="countRangeValue">30 题</span></div>
             <input type="range" id="countRange" class="range-input" min="1" max="1" step="1" value="1" aria-label="本轮题量">
             <div class="range-scale"><span>1 题</span><span id="countRangeMax">全部 0 题</span></div>
+          </div>
+          <div class="control control-folder">
+            <div class="range-head"><label for="wrongFolderTarget">错题归入目录</label><button type="button" id="homeNewWrongFolder" class="text-btn">新建目录</button></div>
+            <div class="folder-target-row">
+              <select id="wrongFolderTarget" class="select" aria-label="错题归入目录"></select>
+              <span class="folder-target-hint">做错的题自动归类到这里</span>
+            </div>
           </div>
         </div>
 
@@ -3435,7 +3483,7 @@ body.rail-ai-drawer-open .rail-ai-fab { opacity: 0; pointer-events: none; transf
           <button type="button" class="dont-know-btn" id="dontKnowBtn">
             <span class="dk-mark">?</span>
             <span>不会，直接看答案</span>
-            <span class="dk-note">将加入错题本 · 快捷键 0</span>
+            <span class="dk-note">将加入历史记录 · 快捷键 0</span>
           </button>
         </div>
         <div class="multi-confirm-row hidden" id="multiConfirmRow">
@@ -3458,6 +3506,7 @@ body.rail-ai-drawer-open .rail-ai-fab { opacity: 0; pointer-events: none; transf
             <button type="button" class="btn btn-soft" id="prevBtn"><svg><use href="#i-arrow-left"></use></svg>上一题</button>
             <button type="button" class="btn btn-soft" id="tagBtn" aria-label="编辑题目标签"><svg><use href="#i-tag"></use></svg><span>标签</span></button>
             <button type="button" class="btn btn-soft" id="noteBtn" aria-label="编辑题目笔记"><svg><use href="#i-edit"></use></svg><span>笔记</span></button>
+            <button type="button" class="btn btn-soft" id="favBtn" aria-label="收藏本题" aria-pressed="false"><span class="fav-star" aria-hidden="true">☆</span><span class="fav-label">收藏</span></button>
           </div>
           <div class="q-bottom-right">
             <label class="auto-next-toggle"><input type="checkbox" id="autoNextToggle"> 答对自动下一题</label>
@@ -3515,24 +3564,41 @@ body.rail-ai-drawer-open .rail-ai-fab { opacity: 0; pointer-events: none; transf
     </div>
   </section>
 
-  <!-- ================= 错题本 ================= -->
+  <!-- ================= 历史记录 ================= -->
   <section class="view view-wrong" id="view-wrong">
     <div class="page-head">
       <div>
         <p class="eyebrow">REVIEW</p>
-        <h1>错题本</h1>
-        <p>做错的题和答题时标记「不会」的题会留在这里；再次答对后，自动移出。</p>
+        <h1>历史记录</h1>
+        <p>做错的题和标记「不会」的题会按目录收进这里；答对后自动移出，AI 解析过的错题会保留，可随时整理或重做。</p>
       </div>
       <div class="page-actions" id="wrongActions"></div>
     </div>
-    <div class="filter-row" id="wrongFilter"></div>
-    <div class="review-grid" id="wrongList"></div>
-    <div class="empty hidden" id="wrongEmpty">
-      <div class="empty-icon"><svg><use href="#i-check"></use></svg></div>
-      <h2>错题本是空的</h2>
-      <p>继续保持。去练几轮，错题会自动收集到这里。</p>
-      <button type="button" class="btn btn-primary" data-nav="home">去刷题</button>
+    <div class="segmented history-tabs" id="historyTabs" role="tablist" aria-label="历史记录分类">
+      <button type="button" data-history-tab="wrong" class="active" role="tab" aria-selected="true">错题记录</button>
+      <button type="button" data-history-tab="fav" role="tab" aria-selected="false">收藏夹</button>
     </div>
+    <div id="wrongPanel">
+      <div class="filter-row" id="wrongFilter"></div>
+      <div class="folder-list" id="wrongList"></div>
+      <div class="empty hidden" id="wrongEmpty">
+        <div class="empty-icon"><svg><use href="#i-check"></use></svg></div>
+        <h2>历史记录是空的</h2>
+        <p>继续保持。答错的题会按目录自动收集到这里；也可以在首页选择题库后开始练习。</p>
+        <button type="button" class="btn btn-primary" data-nav="home">去刷题</button>
+      </div>
+    </div>
+    <div id="favPanel" class="hidden">
+      <div class="filter-row" id="favFilter"></div>
+      <div class="folder-list" id="favList"></div>
+      <div class="empty hidden" id="favEmpty">
+        <div class="empty-icon"><svg><use href="#i-star"></use></svg></div>
+        <h2>收藏夹是空的</h2>
+        <p>练习时点击题目下方的 ☆ 收藏按钮，可按自定义目录整理收藏的题目。</p>
+        <button type="button" class="btn btn-primary" data-nav="home">去刷题</button>
+      </div>
+    </div>
+    <div class="rail-ai-slot panel hidden" id="railAiWrongSlot"></div>
   </section>
 
   <!-- ================= 我的题库 ================= -->
@@ -4441,7 +4507,11 @@ window.QUIZ = {
       wrong: {},
       fav: {},
       daily: {},
-      settings: { theme: 'light', qScale: 1, autoNext: true, practiceCount: 30 },
+      settings: { theme: 'light', qScale: 1, autoNext: true, practiceCount: 30, wrongTargetFolder: '', wrongUnfiledCollapsed: false, favUnfiledCollapsed: false },
+      wrongFolders: [],
+      wrongFolderMap: {},
+      favFolders: [],
+      aiNotes: {},
       last: null,
       tags: {},
       defaultTags: [],
@@ -4480,6 +4550,10 @@ window.QUIZ = {
   function normalizeStore(parsed) {
     if (!parsed || typeof parsed !== 'object') return emptyStore();
     var base = emptyStore();
+    var settings = Object.assign(base.settings, parsed.settings || {});
+    var wrongFolders = normalizeFolderList(parsed.wrongFolders);
+    var favFolders = normalizeFolderList(parsed.favFolders);
+    if (settings.wrongTargetFolder && !folderExistsIn(wrongFolders, settings.wrongTargetFolder)) settings.wrongTargetFolder = '';
     var rawTags = parsed.tags && typeof parsed.tags === 'object' ? parsed.tags : {};
     var hasDefaultTags = Array.isArray(parsed.defaultTags);
     var defaultTags = hasDefaultTags ? parsed.defaultTags.slice() : Object.keys(rawTags);
@@ -4496,7 +4570,11 @@ window.QUIZ = {
       wrong: parsed.wrong && typeof parsed.wrong === 'object' ? parsed.wrong : base.wrong,
       fav: parsed.fav && typeof parsed.fav === 'object' ? parsed.fav : base.fav,
       daily: parsed.daily && typeof parsed.daily === 'object' ? parsed.daily : base.daily,
-      settings: Object.assign(base.settings, parsed.settings || {}),
+      settings: settings,
+      wrongFolders: wrongFolders,
+      wrongFolderMap: normalizeFolderMap(parsed.wrongFolderMap),
+      favFolders: favFolders,
+      aiNotes: normalizeAiNotes(parsed.aiNotes),
       last: parsed.last || null,
       tags: customTags,
       defaultTags: defaultTags,
@@ -4560,6 +4638,91 @@ window.QUIZ = {
     input.style.setProperty('--fill', Math.max(0, Math.min(100, pct)).toFixed(2) + '%');
   }
 
+  function cleanFolderName(name) {
+    return String(name == null ? '' : name).replace(/\s+/g, ' ').trim().slice(0, 30);
+  }
+
+  function newFolderId(prefix) {
+    return prefix + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
+  }
+
+  function normalizeFolderList(list) {
+    var out = [], seen = {};
+    (Array.isArray(list) ? list : []).forEach(function (f) {
+      if (!f || typeof f !== 'object') return;
+      var id = String(f.id || ''), name = cleanFolderName(f.name);
+      if (!id || !name || seen[id]) return;
+      seen[id] = true;
+      out.push({ id: id, name: name, collapsed: !!f.collapsed, createdAt: Number(f.createdAt) || Date.now() });
+    });
+    return out;
+  }
+
+  function normalizeFolderMap(raw) {
+    var out = {};
+    if (!raw || typeof raw !== 'object') return out;
+    Object.keys(raw).forEach(function (qid) {
+      var id = raw[qid];
+      if (typeof id === 'string' && id) out[qid] = id;
+    });
+    return out;
+  }
+
+  function normalizeAiNotes(raw) {
+    var out = {};
+    if (!raw || typeof raw !== 'object') return out;
+    Object.keys(raw).forEach(function (qid) {
+      var v = raw[qid], text = typeof v === 'string' ? v : (v && typeof v.text === 'string' ? v.text : '');
+      if (!text.trim()) return;
+      out[qid] = { text: text, ts: Number(v && v.ts) || Date.now(), mode: (v && v.mode) || '' };
+    });
+    return out;
+  }
+
+  function folderExistsIn(list, id) {
+    if (!id) return false;
+    return (list || []).some(function (f) { return f.id === id; });
+  }
+
+  function wrongFolderExists(id) { return folderExistsIn(store.wrongFolders, id); }
+  function favFolderExists(id) { return folderExistsIn(store.favFolders, id); }
+
+  function findFolder(list, id) {
+    for (var i = 0; i < (list || []).length; i++) if (list[i].id === id) return list[i];
+    return null;
+  }
+
+  function wrongFolderIdOf(qid) {
+    var id = store.wrongFolderMap && store.wrongFolderMap[qid];
+    return id && wrongFolderExists(id) ? id : '';
+  }
+
+  function favFolderIdOf(qid) {
+    var rec = store.fav && store.fav[qid];
+    var id = rec && typeof rec === 'object' ? rec.folderId : '';
+    return id && favFolderExists(id) ? id : '';
+  }
+
+  function targetWrongFolderId() {
+    var id = store.settings && store.settings.wrongTargetFolder;
+    return id && wrongFolderExists(id) ? id : '';
+  }
+
+  function wrongFolderName(id) {
+    var f = findFolder(store.wrongFolders, id);
+    return f ? f.name : '未分类';
+  }
+
+  function favFolderName(id) {
+    var f = findFolder(store.favFolders, id);
+    return f ? f.name : '未分类收藏';
+  }
+
+  function aiNoteFor(qid) {
+    var note = store.aiNotes && store.aiNotes[qid];
+    return note && note.text ? note : null;
+  }
+
   function hasLocalProgress() {
     return !!(Object.keys(store.answered || {}).length ||
       Object.keys(store.wrong || {}).length ||
@@ -4571,6 +4734,9 @@ window.QUIZ = {
       Object.keys(store.daily || {}).length ||
       Object.keys(store.tags || {}).length ||
       Object.keys(store.qTags || {}).length ||
+      (store.wrongFolders || []).length ||
+      (store.favFolders || []).length ||
+      Object.keys(store.aiNotes || {}).length ||
       (store.banks || []).length ||
       (store.imports || []).length ||
       (store.history || []).length);
@@ -5067,6 +5233,8 @@ window.QUIZ = {
     wrongUnknownOnly: false,
     wrongLimit: 30,
     favLimit: 30,
+    favPart: 'all',
+    historyTab: 'wrong',
     searchPart: 'all',
     searchQuery: '',
     searchTimer: null,
@@ -5686,6 +5854,19 @@ window.QUIZ = {
     $('#startPractice').disabled = limit === 0;
     var span = $('#startPractice span');
     if (span) span.textContent = limit === 0 ? '请选择专题' : '开始练习 · ' + limit + ' 题';
+    renderWrongFolderTarget();
+  }
+
+  function renderWrongFolderTarget() {
+    var sel = $('#wrongFolderTarget');
+    if (!sel) return;
+    var current = targetWrongFolderId();
+    var html = '<option value="">未分类（暂不自动归类）</option>';
+    (store.wrongFolders || []).forEach(function (f) {
+      html += '<option value="' + esc(f.id) + '">' + esc(f.name) + '</option>';
+    });
+    sel.innerHTML = html;
+    sel.value = current;
   }
 
   function renderHomeProgress() {
@@ -5779,8 +5960,11 @@ window.QUIZ = {
   function startSession(opts) {
     stopTimer();
     var now = Date.now();
+    var mode = opts.mode || 'practice';
+    var targetFolder = targetWrongFolderId();
+    var useTarget = mode === 'practice' || mode === 'bank' || mode === 'exam';
     state.practice = {
-      mode: opts.mode || 'practice',
+      mode: mode,
       ids: opts.ids.slice(),
       index: 0,
       answers: {},
@@ -5791,6 +5975,7 @@ window.QUIZ = {
       durationMs: opts.durationMs || null,
       title: opts.title || '练习',
       part: opts.part == null ? null : opts.part,
+      wrongFolderId: opts.wrongFolderId != null ? opts.wrongFolderId : (useTarget ? targetFolder : ''),
       historyId: newHistoryId(),
       finished: false
     };
@@ -5829,6 +6014,7 @@ window.QUIZ = {
       durationMs: last.durationMs || null,
       title: last.title || '继续练习',
       part: last.part == null ? null : last.part,
+      wrongFolderId: last.wrongFolderId || '',
       historyId: last.historyId || newHistoryId(),
       finished: false
     };
@@ -5857,6 +6043,7 @@ window.QUIZ = {
       durationMs: p.durationMs,
       title: p.title,
       part: p.part,
+      wrongFolderId: p.wrongFolderId || '',
       historyId: p.historyId,
       savedAt: Date.now()
     };
@@ -6324,6 +6511,7 @@ window.QUIZ = {
     $('#practiceProgress').style.width = ((p.index + 1) / p.ids.length * 100) + '%';
     renderQuestionTags(q);
     renderTagButton(q);
+    renderFavButton(q);
 
     if (!p.draft) p.draft = {};
     renderOptions(q);
@@ -6470,7 +6658,7 @@ window.QUIZ = {
     if (chosen === UNKNOWN_KEY) {
       el.className = 'feedback dontknow';
       el.innerHTML = '<svg><use href="#i-flag"></use></svg>' +
-        '<span>标记为不会 · 已加入错题本</span>' +
+        '<span>标记为不会 · 已加入历史记录</span>' +
         '<span class="fb-right">正确答案：' + esc(answerLabel(q)) + '</span>';
       return;
     }
@@ -6597,11 +6785,15 @@ window.QUIZ = {
 
   function renderFavButton(q) {
     var btn = $('#favBtn');
+    if (!btn) return;
     var on = !!store.fav[q.id];
     btn.classList.toggle('active', on);
-    var span = btn.querySelector('span');
-    if (span) span.textContent = on ? '已收藏' : '收藏';
+    var star = btn.querySelector('.fav-star');
+    if (star) star.textContent = on ? '★' : '☆';
+    var label = btn.querySelector('.fav-label');
+    if (label) label.textContent = on ? '已收藏' : '收藏';
     btn.setAttribute('aria-pressed', on ? 'true' : 'false');
+    btn.setAttribute('aria-label', on ? '修改收藏目录或取消收藏' : '收藏本题');
   }
 
   /* ---------------- 计时 ---------------- */
@@ -6751,11 +6943,19 @@ window.QUIZ = {
     store.answered[q.id] = { a: key, ok: ok, ts: now };
     if (unknown) store.answered[q.id].unknown = true;
     if (ok) {
-      delete store.wrong[q.id];
+      if (aiNoteFor(q.id) && store.wrong[q.id]) {
+        store.wrong[q.id].lastOk = now;
+        store.wrong[q.id].savedByAi = true;
+      } else {
+        delete store.wrong[q.id];
+        if (store.wrongFolderMap) delete store.wrongFolderMap[q.id];
+      }
     } else {
-      var prev = store.wrong[q.id];
+      var prev = store.wrong[q.id] || {};
       store.wrong[q.id] = { a: key, ts: now, count: (prev && prev.count ? prev.count : 0) + 1 };
       if (unknown) store.wrong[q.id].unknown = true;
+      var target = state.practice && state.practice.wrongFolderId;
+      if (target && wrongFolderExists(target)) store.wrongFolderMap[q.id] = target;
     }
     var keyDay = todayKey();
     var d = store.daily[keyDay] || { n: 0, ok: 0 };
@@ -6849,7 +7049,8 @@ window.QUIZ = {
       answered: answered,
       correct: correct,
       wrongIds: wrongIds,
-      part: p.part == null ? null : p.part
+      part: p.part == null ? null : p.part,
+      wrongFolderId: p.wrongFolderId || ''
     };
     if (!store.history) store.history = [];
     var idx = store.history.findIndex(function (x) { return x.id === rec.id; });
@@ -6879,6 +7080,7 @@ window.QUIZ = {
       durationMs: null,
       title: rec.title || '继续练习',
       part: rec.part == null ? null : rec.part,
+      wrongFolderId: rec.wrongFolderId || '',
       historyId: rec.id,
       finished: false
     };
@@ -7106,7 +7308,7 @@ window.QUIZ = {
     var sub = '共 ' + r.total + ' 题，答对 ' + r.correct + ' 题';
     if (r.unanswered) sub += '，未作答 ' + r.unanswered + ' 题';
     sub += '，用时 ' + fmtClock(r.elapsed) + '。';
-    if (r.wrong > 0) sub += ' 错题已自动加入错题本。';
+    if (r.wrong > 0) sub += ' 错题已自动加入历史记录。';
     $('#resultSub').textContent = sub;
 
     var metrics = [
@@ -7163,7 +7365,7 @@ window.QUIZ = {
     });
   }
 
-  /* ---------------- 错题本 ---------------- */
+  /* ---------------- 历史记录 ---------------- */
   function wrongRecordQids() {
     var set = {};
     (store.history || []).forEach(function (rec) {
@@ -7261,17 +7463,340 @@ window.QUIZ = {
     startSession({ mode: 'bank', ids: ids, title: '自选题练习 · ' + ids.length + ' 题' });
   }
 
+  function historyFolderList(kind) { return kind === 'wrong' ? store.wrongFolders : store.favFolders; }
+  function historyFolderLabel(kind) { return kind === 'wrong' ? '错题目录' : '收藏目录'; }
+
+  function createHistoryFolder(kind, name) {
+    var clean = cleanFolderName(name);
+    if (!clean) return null;
+    var list = historyFolderList(kind);
+    if (list.some(function (f) { return f.name === clean; })) { toast('已有同名目录', 'bad'); return null; }
+    var folder = { id: newFolderId(kind === 'wrong' ? 'wf-' : 'ff-'), name: clean, collapsed: false, createdAt: Date.now() };
+    list.push(folder);
+    saveStore();
+    return folder;
+  }
+
+  function openFolderNameDialog(kind, folderId, onDone) {
+    var isRename = !!folderId;
+    var folder = isRename ? findFolder(historyFolderList(kind), folderId) : null;
+    if (isRename && !folder) return;
+    var title = (isRename ? '重命名' : '新建') + historyFolderLabel(kind);
+    var desc = kind === 'wrong' ? '错题目录可折叠显示，也可批量分类错题' : '收藏夹可按自己的目录整理';
+    var html = '<div class="modal-head"><div><h2>' + esc(title) + '</h2><p>' + esc(desc) + '</p></div>' +
+      '<button type="button" class="modal-close" data-close aria-label="关闭"><svg><use href="#i-x"></use></svg></button></div>' +
+      '<div class="modal-body"><input type="text" id="folderNameInput" class="folder-name-input" maxlength="30" placeholder="输入目录名称" value="' + esc(folder ? folder.name : '') + '"></div>' +
+      '<div class="modal-foot"><button type="button" class="btn btn-soft" data-close>取消</button>' +
+        '<button type="button" class="btn btn-primary" id="folderNameSave">保存</button></div>';
+    openModal(html);
+    var input = $('#folderNameInput');
+    if (input) { input.focus(); input.select(); }
+    function submit() {
+      var name = cleanFolderName(input ? input.value : '');
+      if (!name) { toast('请输入目录名称', 'bad'); if (input) input.focus(); return; }
+      var result;
+      if (isRename) {
+        if (historyFolderList(kind).some(function (f) { return f.id !== folder.id && f.name === name; })) {
+          toast('已有同名目录', 'bad');
+          return;
+        }
+        folder.name = name;
+        saveStore();
+        result = folder;
+      } else {
+        result = createHistoryFolder(kind, name);
+        if (!result) return;
+      }
+      closeModal();
+      toast((isRename ? '已重命名为「' : '已新建目录「') + result.name + '」');
+      if (onDone) onDone(result);
+      if (state.view === 'home') renderSetupSummary();
+      if (state.view === 'wrong') renderWrong();
+    }
+    $('#folderNameSave').addEventListener('click', submit);
+    if (input) input.addEventListener('keydown', function (e) {
+      if (e.key === 'Enter') { e.preventDefault(); submit(); }
+    });
+  }
+
+  function deleteStoreFolder(kind, folderId) {
+    var list = historyFolderList(kind);
+    var folder = findFolder(list, folderId);
+    if (!folder) return;
+    var label = historyFolderLabel(kind);
+    var msg = kind === 'wrong' ? '目录里的错题会回到未分类，题目不会删除。' : '目录里的收藏题会回到未分类收藏，题目不会取消收藏。';
+    confirmDialog('删除' + label + '「' + folder.name + '」？', msg, '删除', true).then(function (ok) {
+      if (!ok) return;
+      if (kind === 'wrong') {
+        Object.keys(store.wrongFolderMap || {}).forEach(function (qid) {
+          if (store.wrongFolderMap[qid] === folderId) delete store.wrongFolderMap[qid];
+        });
+        if (store.settings.wrongTargetFolder === folderId) store.settings.wrongTargetFolder = '';
+        store.wrongFolders = store.wrongFolders.filter(function (f) { return f.id !== folderId; });
+      } else {
+        Object.keys(store.fav || {}).forEach(function (qid) {
+          var rec = store.fav[qid];
+          if (rec && typeof rec === 'object' && rec.folderId === folderId) delete rec.folderId;
+        });
+        store.favFolders = store.favFolders.filter(function (f) { return f.id !== folderId; });
+      }
+      state.picked = new Set();
+      saveStore();
+      if (state.view === 'home') renderSetupSummary();
+      if (state.view === 'wrong') renderWrong();
+      toast('已删除目录「' + folder.name + '」');
+    });
+  }
+
+  function toggleFolderCollapsed(kind, folderId) {
+    if (kind === 'wrong') {
+      if (!folderId) store.settings.wrongUnfiledCollapsed = !store.settings.wrongUnfiledCollapsed;
+      else {
+        var wf = findFolder(store.wrongFolders, folderId);
+        if (!wf) return;
+        wf.collapsed = !wf.collapsed;
+      }
+    } else {
+      if (!folderId) store.settings.favUnfiledCollapsed = !store.settings.favUnfiledCollapsed;
+      else {
+        var ff = findFolder(store.favFolders, folderId);
+        if (!ff) return;
+        ff.collapsed = !ff.collapsed;
+      }
+    }
+    saveStore();
+    if (state.view === 'wrong') renderWrong();
+  }
+
+  function openWrongMoveDialog(ids) {
+    ids = (ids || []).filter(function (id) { return Q_BY_ID.has(id) && store.wrong[id]; });
+    if (!ids.length) { toast('请先勾选错题', 'bad'); return; }
+    var selected = '';
+    var html = '<div class="modal-head"><div><h2>分类到错题目录</h2><p>将 ' + ids.length + ' 道错题移动到指定目录</p></div>' +
+      '<button type="button" class="modal-close" data-close aria-label="关闭"><svg><use href="#i-x"></use></svg></button></div>' +
+      '<div class="modal-body"><p class="folder-move-note">选择目标目录：</p><div class="folder-pick-list" id="moveFolderList"></div>' +
+        '<div class="folder-inline-create"><input type="text" id="moveFolderNewName" maxlength="30" placeholder="新建目录名称">' +
+          '<button type="button" class="btn btn-soft btn-sm" id="moveFolderCreate">新建</button></div></div>' +
+      '<div class="modal-foot"><button type="button" class="btn btn-soft" data-close>取消</button>' +
+        '<button type="button" class="btn btn-primary" id="moveFolderApply">移动</button></div>';
+    openModal(html, { wide: true });
+    function renderOptions() {
+      var options = '<label class="folder-pick-option"><input type="radio" name="moveFolderPick" value=""' + (selected === '' ? ' checked' : '') + '>未分类</label>';
+      (store.wrongFolders || []).forEach(function (f) {
+        options += '<label class="folder-pick-option"><input type="radio" name="moveFolderPick" value="' + esc(f.id) + '"' +
+          (selected === f.id ? ' checked' : '') + '>' + esc(f.name) + '</label>';
+      });
+      $('#moveFolderList').innerHTML = options;
+    }
+    renderOptions();
+    var modal = $('.modal');
+    modal.addEventListener('change', function (e) {
+      if (e.target && e.target.name === 'moveFolderPick') selected = e.target.value || '';
+    });
+    $('#moveFolderCreate').addEventListener('click', function () {
+      var input = $('#moveFolderNewName');
+      var folder = createHistoryFolder('wrong', input ? input.value : '');
+      if (!folder) return;
+      selected = folder.id;
+      renderOptions();
+      if (input) input.value = '';
+      toast('已新建目录「' + folder.name + '」');
+    });
+    $('#moveFolderApply').addEventListener('click', function () {
+      if (selected && !wrongFolderExists(selected)) selected = '';
+      ids.forEach(function (qid) {
+        if (selected) store.wrongFolderMap[qid] = selected;
+        else delete store.wrongFolderMap[qid];
+      });
+      saveStore();
+      state.picked = new Set();
+      closeModal();
+      if (state.view === 'wrong') renderWrong();
+      if (state.view === 'home') renderSetupSummary();
+      toast('已将 ' + ids.length + ' 道错题分类到「' + (selected ? wrongFolderName(selected) : '未分类') + '」');
+    });
+  }
+
+  function openAiNoteEditor(qid) {
+    var q = Q_BY_ID.get(qid);
+    if (!q) return;
+    var note = aiNoteFor(qid);
+    var html = '<div class="modal-head"><div><h2>解析记录 · 第 ' + q.n + ' 题</h2><p>AI 解析或手动解析都会保存在历史记录中，可随时修改</p></div>' +
+      '<button type="button" class="modal-close" data-close aria-label="关闭"><svg><use href="#i-x"></use></svg></button></div>' +
+      '<div class="modal-body"><textarea class="note-input" id="aiNoteInput" maxlength="20000" rows="10" placeholder="输入或编辑这道题的解析……">' + esc(note ? note.text : '') + '</textarea></div>' +
+      '<div class="modal-foot">' + (note ? '<button type="button" class="btn btn-ghost" id="aiNoteClear">清空解析</button>' : '') +
+        '<button type="button" class="btn btn-soft" data-close>取消</button>' +
+        '<button type="button" class="btn btn-primary" id="aiNoteSave">保存解析</button></div>';
+    openModal(html, { wide: true });
+    var ta = $('#aiNoteInput');
+    if (ta) setTimeout(function () { try { ta.focus(); } catch (e) {} }, 40);
+    function saveNote() {
+      var text = ta ? ta.value.trim() : '';
+      if (text) store.aiNotes[qid] = { text: text, ts: Date.now(), mode: (note && note.mode) || 'manual' };
+      else delete store.aiNotes[qid];
+      saveStore();
+      closeModal();
+      if (state.view === 'wrong') renderWrong();
+      toast(text ? '解析已保存' : '解析已清除');
+    }
+    $('#aiNoteSave').addEventListener('click', saveNote);
+    if ($('#aiNoteClear')) {
+      $('#aiNoteClear').addEventListener('click', function () {
+        delete store.aiNotes[qid];
+        saveStore();
+        closeModal();
+        if (state.view === 'wrong') renderWrong();
+        toast('解析已清除');
+      });
+    }
+  }
+
+  function openFavoriteDialog(qid) {
+    var q = Q_BY_ID.get(qid);
+    if (!q) return;
+    var existing = store.fav[qid];
+    var currentFolder = favFolderIdOf(qid);
+    var selected = currentFolder;
+    var isUpdate = !!existing;
+    var html = '<div class="modal-head"><div><h2>' + (isUpdate ? '移动收藏目录' : '收藏题目') + '</h2>' +
+      '<p>把第 ' + q.n + ' 题收藏到收藏文件夹</p></div>' +
+      '<button type="button" class="modal-close" data-close aria-label="关闭"><svg><use href="#i-x"></use></svg></button></div>' +
+      '<div class="modal-body"><div class="folder-pick-list" id="favFolderPick"></div>' +
+        '<div class="folder-inline-create"><input type="text" id="favFolderNewName" maxlength="30" placeholder="新建收藏目录">' +
+          '<button type="button" class="btn btn-soft btn-sm" id="favFolderCreate">新建</button></div></div>' +
+      '<div class="modal-foot">' + (isUpdate ? '<button type="button" class="btn btn-danger-ghost" id="favDialogRemove">取消收藏</button>' : '') +
+        '<button type="button" class="btn btn-soft" data-close>取消</button>' +
+        '<button type="button" class="btn btn-primary" id="favDialogSave">' + (isUpdate ? '保存' : '收藏') + '</button></div>';
+    openModal(html, { wide: true });
+    function renderOptions() {
+      var options = '<label class="folder-pick-option"><input type="radio" name="favFolderPick" value=""' + (selected === '' ? ' checked' : '') + '>未分类收藏</label>';
+      (store.favFolders || []).forEach(function (f) {
+        options += '<label class="folder-pick-option"><input type="radio" name="favFolderPick" value="' + esc(f.id) + '"' +
+          (selected === f.id ? ' checked' : '') + '>' + esc(f.name) + '</label>';
+      });
+      $('#favFolderPick').innerHTML = options;
+    }
+    renderOptions();
+    var modal = $('.modal');
+    modal.addEventListener('change', function (e) {
+      if (e.target && e.target.name === 'favFolderPick') selected = e.target.value || '';
+    });
+    $('#favFolderCreate').addEventListener('click', function () {
+      var input = $('#favFolderNewName');
+      var folder = createHistoryFolder('fav', input ? input.value : '');
+      if (!folder) return;
+      selected = folder.id;
+      renderOptions();
+      if (input) input.value = '';
+      toast('已新建收藏目录「' + folder.name + '」');
+    });
+    $('#favDialogSave').addEventListener('click', function () {
+      if (selected && !favFolderExists(selected)) selected = '';
+      var prevTs = existing && typeof existing === 'object' ? existing.ts : (existing || Date.now());
+      store.fav[qid] = { ts: prevTs || Date.now(), folderId: selected };
+      saveStore();
+      closeModal();
+      updateNavBadges();
+      if (state.view === 'practice') {
+        var cq = currentQuestion();
+        if (cq && cq.id === qid) renderFavButton(cq);
+      }
+      if (state.view === 'wrong') renderWrong();
+      if (state.view === 'home') renderHome();
+      toast('已把第 ' + q.n + ' 题收藏到「' + favFolderName(selected) + '」');
+    });
+    if ($('#favDialogRemove')) {
+      $('#favDialogRemove').addEventListener('click', function () {
+        delete store.fav[qid];
+        if (state.picked) state.picked.delete(qid);
+        saveStore();
+        closeModal();
+        updateNavBadges();
+        if (state.view === 'practice') {
+          var cq = currentQuestion();
+          if (cq && cq.id === qid) renderFavButton(cq);
+        }
+        if (state.view === 'wrong') renderWrong();
+        if (state.view === 'home') renderHome();
+        toast('已取消收藏第 ' + q.n + ' 题');
+      });
+    }
+  }
+
+  function toggleSelectAllHistory() {
+    var ids = state.historyTab === 'fav' ? filteredFavIds() : filteredWrongIds();
+    if (!ids.length) return;
+    var allSelected = ids.every(function (id) { return state.picked.has(id); });
+    if (allSelected) state.picked = new Set();
+    else state.picked = new Set(ids);
+    renderWrong();
+  }
+
+  function handleHistoryFolderClick(e, kind) {
+    var act = e.target.closest('[data-act]');
+    if (act) {
+      var a = act.dataset.act;
+      if (a === 'rename-folder') { openFolderNameDialog(kind, act.dataset.folderId || ''); return true; }
+      if (a === 'delete-folder') { deleteStoreFolder(kind, act.dataset.folderId || ''); return true; }
+      if (a === 'more') {
+        if (kind === 'wrong') state.wrongLimit += 30;
+        else state.favLimit += 30;
+        renderWrong();
+        return true;
+      }
+    }
+    var head = e.target.closest('.folder-head');
+    if (head) {
+      toggleFolderCollapsed(kind, head.dataset.folderToggle || '');
+      return true;
+    }
+    return false;
+  }
+
   function renderWrong() {
+    var isFav = state.historyTab === 'fav';
+    var wrongPanel = $('#wrongPanel');
+    var favPanel = $('#favPanel');
+    if (wrongPanel) wrongPanel.classList.toggle('hidden', isFav);
+    if (favPanel) favPanel.classList.toggle('hidden', !isFav);
+    $$('#historyTabs [data-history-tab]').forEach(function (b) {
+      var on = b.dataset.historyTab === (isFav ? 'fav' : 'wrong');
+      b.classList.toggle('active', on);
+      b.setAttribute('aria-selected', on ? 'true' : 'false');
+    });
+    if (isFav) renderFavPanel();
+    else renderWrongPanel();
+  }
+
+  function renderFav() {
+    state.historyTab = 'fav';
+    if (state.view === 'wrong') renderWrong();
+  }
+
+  function setHistoryTab(tab) {
+    state.historyTab = tab === 'fav' ? 'fav' : 'wrong';
+    state.picked = new Set();
+    state.wrongLimit = 30;
+    state.favLimit = 30;
+    renderWrong();
+  }
+
+  function renderWrongPanel() {
     var all = Object.keys(store.wrong).filter(function (id) { return Q_BY_ID.has(id); });
     var ids = filteredWrongIds();
     var picked = pickedCount();
+    var allSelected = ids.length > 0 && ids.every(function (id) { return state.picked.has(id); });
     var scopeLabel = state.wrongHistoryIds.size ? '已选 ' + state.wrongHistoryIds.size + ' 条记录' : '全部记录';
     $('#wrongActions').innerHTML =
+      '<button type="button" class="btn btn-soft" id="wrongNewFolder">新建目录</button>' +
+      '<button type="button" class="btn btn-soft" id="wrongSelectAll"' + (ids.length ? '' : ' disabled') + '>' + (allSelected ? '取消全选' : '全选') + '</button>' +
+      (picked ? '<button type="button" class="btn btn-soft" id="wrongMovePicked">分类到目录 · ' + picked + '</button>' : '') +
+      (picked ? '<button type="button" class="btn btn-danger-ghost" id="wrongDeletePicked">批量删除 · ' + picked + '</button>' : '') +
       '<button type="button" class="btn btn-primary" id="wrongPracticePicked"' + (picked ? '' : ' disabled') + '>练习所选' + (picked ? ' · ' + picked : '') + '</button>' +
       (picked ? '<button type="button" class="btn btn-ghost" id="wrongClearPicked">清空选择</button>' : '') +
       '<button type="button" class="btn btn-soft" id="wrongPracticeAll"' +
       (ids.length ? '' : ' disabled') + '>重做错题' + (ids.length ? ' · ' + ids.length : '') + '</button>' +
-      '<button type="button" class="btn btn-soft" id="wrongClear"' + (all.length ? '' : ' disabled') + '>清空错题本</button>';
+      '<button type="button" class="btn btn-soft" id="wrongClear"' + (all.length ? '' : ' disabled') + '>清空历史记录</button>';
 
     var filters = ['<button type="button" class="filter-btn' + (state.wrongPart === 'all' ? ' active' : '') + '" data-wp="all">全部 <b>' + all.length + '</b></button>'];
     if (!INITIAL_EDITION) {
@@ -7298,30 +7823,71 @@ window.QUIZ = {
         empty.querySelector('h2').textContent = '所选记录中没有错题';
         empty.querySelector('p').textContent = '换一个练习记录范围，或点「全部错题」。';
       } else {
-        empty.querySelector('h2').textContent = '错题本是空的';
-        empty.querySelector('p').textContent = '继续保持。去练几轮，错题会自动收集到这里。';
+        empty.querySelector('h2').textContent = '历史记录是空的';
+        empty.querySelector('p').textContent = '继续保持。做错的题目会自动收集到这里，并按目录整理。';
       }
       return;
     }
     empty.classList.add('hidden');
     var shown = ids.slice(0, state.wrongLimit);
-    var html = shown.map(function (id) { return wrongCardHTML(id); }).join('');
+    var html = wrongFolderGroupsHTML(ids, shown);
     if (ids.length > shown.length) {
       html += '<div class="load-more"><button type="button" class="btn btn-soft" data-act="more">加载更多（剩余 ' + (ids.length - shown.length) + ' 题）</button></div>';
     }
     $('#wrongList').innerHTML = html;
   }
 
+  function folderHeaderHTML(kind, folderId, name, count, collapsed, builtin) {
+    return '<div class="folder-head" data-folder-toggle="' + esc(folderId) + '" data-folder-kind="' + kind + '">' +
+      '<button type="button" class="folder-toggle" aria-label="' + (collapsed ? '展开目录' : '折叠目录') + '">' + (collapsed ? '▸' : '▾') + '</button>' +
+      '<span class="folder-name" title="' + esc(name) + '">' + esc(name) + '</span>' +
+      '<span class="folder-meta">' + count + ' 题</span>' +
+      '<span class="folder-actions">' + (builtin ? '' :
+        '<button type="button" class="text-btn" data-act="rename-folder" data-folder-kind="' + kind + '" data-folder-id="' + esc(folderId) + '">重命名</button>' +
+        '<button type="button" class="text-btn" data-act="delete-folder" data-folder-kind="' + kind + '" data-folder-id="' + esc(folderId) + '">删除</button>') +
+      '</span></div>';
+  }
+
+  function wrongFolderGroupsHTML(ids, shown) {
+    var custom = store.wrongFolders || [];
+    var defs = [];
+    var unfiledCount = ids.filter(function (id) { return !wrongFolderIdOf(id); }).length;
+    if (unfiledCount || !custom.length) {
+      defs.push({ id: '', name: '未分类', builtin: true, count: unfiledCount });
+    }
+    custom.forEach(function (f) {
+      defs.push({
+        id: f.id, name: f.name, builtin: false, count: ids.filter(function (id) { return wrongFolderIdOf(id) === f.id; }).length, folder: f
+      });
+    });
+    return defs.map(function (g) {
+      var collapsed = g.builtin ? !!store.settings.wrongUnfiledCollapsed : !!g.folder.collapsed;
+      var gShown = shown.filter(function (id) { return (wrongFolderIdOf(id) || '') === g.id; });
+      var body = '';
+      if (!collapsed) {
+        if (gShown.length) {
+          body = '<div class="folder-body"><div class="review-grid">' + gShown.map(wrongCardHTML).join('') + '</div></div>';
+        } else {
+          body = '<div class="folder-body"><div class="folder-empty">' + (g.count ? '目录内有 ' + g.count + ' 题，点击下方「加载更多」查看' : '这个目录还没有错题') + '</div></div>';
+        }
+      }
+      return '<div class="folder-group" data-folder-id="' + esc(g.id) + '" data-folder-kind="wrong">' +
+        folderHeaderHTML('wrong', g.id, g.name, g.count, collapsed, g.builtin) + body + '</div>';
+    }).join('');
+  }
+
   function wrongCardHTML(id) {
     var q = Q_BY_ID.get(id);
     var rec = store.wrong[id] || {};
     var answered = store.answered[id];
+    var note = aiNoteFor(id);
     return '<article class="review-card" data-qid="' + id + '">' +
       '<div class="review-meta">' + (INITIAL_EDITION ? '' : '<span class="tag tag-part">' + esc(qPartName(q)) + '</span>') +
         '<span class="tag tag-ghost">' + esc(qCatName(q)) + '</span>' +
         '<span class="q-no">第 ' + q.n + ' 题</span>' +
         (rec.unknown ? '<span class="tag tag-dontknow">不会</span>' : '') +
         (rec.count > 1 ? '<span class="tag tag-type">错 ' + rec.count + ' 次</span>' : '') +
+        (note ? '<span class="tag tag-type">已存解析</span>' : '') +
         pickButtonHTML(id) + '</div>' +
       '<p class="review-stem">' + esc(q.stem) + '</p>' +
       '<div class="review-answers">' +
@@ -7330,7 +7896,10 @@ window.QUIZ = {
       '<div class="review-actions">' +
         '<button type="button" data-act="detail">查看题目</button>' +
         '<button type="button" data-act="practice">单题练习</button>' +
-        '<button type="button" class="danger" data-act="remove">移出错题本</button></div>' +
+        '<button type="button" data-act="ai-edit">' + (note ? '编辑解析' : '添加解析') + '</button>' +
+        '<button type="button" data-act="ai-run">AI 解析</button>' +
+        '<button type="button" class="danger" data-act="remove">移出历史记录</button></div>' +
+      (note ? '<div class="review-ai"><b>解析记录</b><p style="white-space:pre-wrap">' + esc(note.text) + '</p></div>' : '') +
     '</article>';
   }
 
@@ -7340,17 +7909,25 @@ window.QUIZ = {
     if (state.favPart !== 'all') {
       ids = ids.filter(function (id) { return Q_BY_ID.get(id).p === Number(state.favPart); });
     }
-    ids.sort(function (a, b) { return (store.fav[b].ts || 0) - (store.fav[a].ts || 0); });
+    function tsOf(id) {
+      var v = store.fav[id];
+      return (v && typeof v === 'object' ? v.ts : v) || 0;
+    }
+    ids.sort(function (a, b) { return tsOf(b) - tsOf(a); });
     return ids;
   }
 
-  function renderFav() {
+  function renderFavPanel() {
     var all = Object.keys(store.fav).filter(function (id) { return Q_BY_ID.has(id); });
+    var ids = filteredFavIds();
     var counts = PARTS.map(function (_, p) {
       return all.filter(function (id) { return Q_BY_ID.get(id).p === p; }).length;
     });
     var favPicked = pickedCount();
-    $('#favActions').innerHTML =
+    var allSelected = ids.length > 0 && ids.every(function (id) { return state.picked.has(id); });
+    $('#wrongActions').innerHTML =
+      '<button type="button" class="btn btn-soft" id="favNewFolder">新建目录</button>' +
+      '<button type="button" class="btn btn-soft" id="favSelectAll"' + (ids.length ? '' : ' disabled') + '>' + (allSelected ? '取消全选' : '全选') + '</button>' +
       '<button type="button" class="btn btn-primary" id="favPracticePicked"' + (favPicked ? '' : ' disabled') + '>练习所选' + (favPicked ? ' · ' + favPicked : '') + '</button>' +
       (favPicked ? '<button type="button" class="btn btn-ghost" id="favClearPicked">清空选择</button>' : '') +
       '<button type="button" class="btn btn-soft" id="favPracticeAll"' +
@@ -7358,24 +7935,58 @@ window.QUIZ = {
 
     $('#favFilter').innerHTML = [
       '<button type="button" class="filter-btn' + (state.favPart === 'all' ? ' active' : '') + '" data-fp="all">全部 <b>' + all.length + '</b></button>'
-    ].concat(PARTS.map(function (p, i) {
+    ].concat(INITIAL_EDITION ? [] : PARTS.map(function (p, i) {
       return '<button type="button" class="filter-btn' + (state.favPart === String(i) ? ' active' : '') + '" data-fp="' + i + '">' + esc(p.name) + ' <b>' + counts[i] + '</b></button>';
     })).join('');
 
-    var ids = filteredFavIds();
     var empty = $('#favEmpty');
     if (!ids.length) {
       $('#favList').innerHTML = '';
       empty.classList.remove('hidden');
+      if (state.favPart !== 'all' && all.length) {
+        empty.querySelector('h2').textContent = '该分类下还没有收藏题目';
+        empty.querySelector('p').textContent = '换一个分类，或者去练习页点 ☆ 收藏题目。';
+      } else {
+        empty.querySelector('h2').textContent = '收藏夹是空的';
+        empty.querySelector('p').textContent = '练习时点击题目下方的 ☆ 就能收藏，支持自定义目录。';
+      }
       return;
     }
     empty.classList.add('hidden');
     var shown = ids.slice(0, state.favLimit);
-    var html = shown.map(function (id) { return favCardHTML(id); }).join('');
+    var html = favFolderGroupsHTML(ids, shown);
     if (ids.length > shown.length) {
       html += '<div class="load-more"><button type="button" class="btn btn-soft" data-act="more">加载更多（剩余 ' + (ids.length - shown.length) + ' 题）</button></div>';
     }
     $('#favList').innerHTML = html;
+  }
+
+  function favFolderGroupsHTML(ids, shown) {
+    var custom = store.favFolders || [];
+    var defs = [];
+    var unfiledCount = ids.filter(function (id) { return !favFolderIdOf(id); }).length;
+    if (unfiledCount || !custom.length) {
+      defs.push({ id: '', name: '未分类收藏', builtin: true, count: unfiledCount });
+    }
+    custom.forEach(function (f) {
+      defs.push({
+        id: f.id, name: f.name, builtin: false, count: ids.filter(function (id) { return favFolderIdOf(id) === f.id; }).length, folder: f
+      });
+    });
+    return defs.map(function (g) {
+      var collapsed = g.builtin ? !!store.settings.favUnfiledCollapsed : !!g.folder.collapsed;
+      var gShown = shown.filter(function (id) { return (favFolderIdOf(id) || '') === g.id; });
+      var body = '';
+      if (!collapsed) {
+        if (gShown.length) {
+          body = '<div class="folder-body"><div class="review-grid">' + gShown.map(favCardHTML).join('') + '</div></div>';
+        } else {
+          body = '<div class="folder-body"><div class="folder-empty">' + (g.count ? '目录内有 ' + g.count + ' 题，点击下方「加载更多」查看' : '这个目录还没有收藏题目') + '</div></div>';
+        }
+      }
+      return '<div class="folder-group" data-folder-id="' + esc(g.id) + '" data-folder-kind="fav">' +
+        folderHeaderHTML('fav', g.id, g.name, g.count, collapsed, g.builtin) + body + '</div>';
+    }).join('');
   }
 
   function favCardHTML(id) {
@@ -9309,7 +9920,7 @@ window.QUIZ = {
   function deleteCustomBank(bankId) {
     var bank = (store.banks || []).find(function (b) { return b.id === bankId; });
     if (!bank) return;
-    confirmDialog('删除题库「' + bank.name + '」？', '只删除这个题库，题目本身和错题本不受影响。', '删除', true)
+    confirmDialog('删除题库「' + bank.name + '」？', '只删除这个题库，题目本身和历史记录不受影响。', '删除', true)
       .then(function (ok) {
         if (!ok) return;
         store.banks = store.banks.filter(function (b) { return b.id !== bank.id; });
@@ -10076,7 +10687,7 @@ window.QUIZ = {
         '<div class="q-meta"><span class="tag tag-part">' + esc(qPartName(q)) + '</span>' +
           '<span class="tag tag-ghost">' + esc(qCatName(q)) + '</span>' +
           '<span class="tag tag-type">' + qTypeName(q) + '</span>' +
-          (wrongRec ? '<span class="tag tag-part">错题本中</span>' : '') +
+          (wrongRec ? '<span class="tag tag-part">历史记录中</span>' : '') +
           (wrongRec && wrongRec.unknown ? '<span class="tag tag-dontknow">不会</span>' : '') + '</div>' +
         (getQTags(q.id).length ? '<div class="q-tags">' + getQTags(q.id).map(customTagHTML).join('') + '</div>' : '') +
         '<div class="q-stem">' + highlightTextHTML(q, getStoredRanges(q.id)) + '</div>' + options +
@@ -10090,7 +10701,7 @@ window.QUIZ = {
         '<button type="button" class="btn btn-primary" data-act="practice"><svg><use href="#i-play"></use></svg>练这道题</button>' +
         '<button type="button" class="btn btn-soft" data-act="ai"><svg><use href="#i-spark"></use></svg>AI 核对</button>' +
         '<button type="button" class="btn btn-soft" data-act="tags"><svg><use href="#i-tag"></use></svg>编辑标签</button>' +
-        (wrongRec ? '<button type="button" class="btn btn-danger-ghost" data-act="unwrong">移出错题本</button>' : '') +
+        (wrongRec ? '<button type="button" class="btn btn-danger-ghost" data-act="unwrong">移出历史记录</button>' : '') +
         '<button type="button" class="btn btn-ghost" data-close>关闭</button>' +
       '</div>';
     var modal = openModal(html, { wide: true });
@@ -10116,7 +10727,7 @@ window.QUIZ = {
         updateNavBadges();
         closeModal();
         if (state.view === 'wrong') renderWrong();
-        toast('已移出错题本');
+        toast('已移出历史记录');
       }
     });
   }
@@ -10489,8 +11100,18 @@ window.QUIZ = {
     applyQuestionScale();
   }
 
-  var APP_VERSION = 'v1.8.0';
+  var APP_VERSION = 'v1.9.0';
   var CHANGELOG = [
+    {
+      version: 'v1.9.0',
+      round: 9,
+      changes: [
+        '“错题本”改名为“历史记录”：错题支持目录分组，目录标题可点击折叠，并可重命名、新建与删除',
+        '历史记录新增批量删除、全选与批量分类到目录；首页可选择“错题归入目录”，之后做错的题自动归入所选目录',
+        '新增收藏夹与自定义收藏目录；练习页新增空心 ☆ 收藏按钮，收藏成功后变为黄色 ★，并提示收藏到哪个目录',
+        'AI 解析结果自动保存到历史记录，保留已解析错题，支持随时手动编辑或添加解析'
+      ]
+    },
     {
       version: 'v1.8.0',
       round: 8,
@@ -11085,24 +11706,48 @@ window.QUIZ = {
     });
 
     $('#wrongActions').addEventListener('click', function (e) {
-      if (e.target.closest('#wrongPracticePicked')) practicePicked();
-      if (e.target.closest('#wrongClearPicked')) clearPicked();
+      if (e.target.closest('#wrongPracticePicked') || e.target.closest('#favPracticePicked')) practicePicked();
+      if (e.target.closest('#wrongClearPicked') || e.target.closest('#favClearPicked')) clearPicked();
       if (e.target.closest('#wrongPracticeAll')) startWrongPractice();
+      if (e.target.closest('#favPracticeAll')) startFavPractice();
+      if (e.target.closest('#wrongSelectAll') || e.target.closest('#favSelectAll')) { toggleSelectAllHistory(); return; }
+      if (e.target.closest('#wrongNewFolder')) { openFolderNameDialog('wrong', null); return; }
+      if (e.target.closest('#favNewFolder')) { openFolderNameDialog('fav', null); return; }
+      if (e.target.closest('#wrongMovePicked')) { openWrongMoveDialog(Array.from(state.picked || [])); return; }
+      if (e.target.closest('#wrongDeletePicked')) {
+        var delIds = Array.from(state.picked || []).filter(function (id) { return store.wrong[id]; });
+        if (!delIds.length) { toast('请先勾选错题'); return; }
+        confirmDialog('批量删除错题？', '将删除选中的 ' + delIds.length + ' 条历史记录，此操作无法撤销。', '删除', true).then(function (ok) {
+          if (!ok) return;
+          delIds.forEach(function (id) { delete store.wrong[id]; delete store.wrongFolderMap[id]; });
+          state.picked = new Set();
+          saveStore();
+          updateNavBadges();
+          renderQuick();
+          renderWrong();
+          toast('已删除 ' + delIds.length + ' 条错题记录');
+        });
+        return;
+      }
       if (e.target.closest('#wrongClear')) {
-        confirmDialog('清空错题本？', '所有错题记录都会被删除，此操作无法撤销。', '清空', true)
+        confirmDialog('清空历史记录？', '所有错题记录都会被删除，此操作无法撤销。收藏夹不受影响。', '清空', true)
           .then(function (ok) {
             if (!ok) return;
             store.wrong = {};
-            if (state.picked) {
-              state.picked = new Set(Array.from(state.picked).filter(function (id) { return !!store.fav[id]; }));
-            }
+            store.wrongFolderMap = {};
+            state.picked = new Set();
             saveStore();
             updateNavBadges();
-            renderWrong();
             renderQuick();
-            toast('错题本已清空');
+            renderWrong();
+            toast('历史记录已清空');
           });
       }
+    });
+    $('#historyTabs').addEventListener('click', function (e) {
+      var tab = e.target.closest('[data-history-tab]');
+      if (!tab) return;
+      setHistoryTab(tab.dataset.historyTab);
     });
     $('#wrongFilter').addEventListener('click', function (e) {
       if (e.target.closest('#wrongRecordScope')) { openWrongRecordScope(); return; }
@@ -11118,31 +11763,85 @@ window.QUIZ = {
       state.wrongLimit = 30;
       renderWrong();
     });
+    $('#favFilter').addEventListener('click', function (e) {
+      var b = e.target.closest('[data-fp]');
+      if (!b) return;
+      state.favPart = b.dataset.fp === 'all' ? 'all' : String(b.dataset.fp);
+      state.favLimit = 30;
+      renderWrong();
+    });
     $('#wrongList').addEventListener('click', function (e) {
-      if (e.target.closest('[data-act="more"]')) {
-        state.wrongLimit += 30;
-        renderWrong();
-        return;
-      }
+      if (handleHistoryFolderClick(e, 'wrong')) return;
       var card = e.target.closest('.review-card');
       if (!card) return;
       var act = e.target.closest('[data-act]');
       var qid = card.dataset.qid;
       if (!act) { openQuestionDetail(qid); return; }
-      if (act.dataset.act === 'pick') {
+      var actName = act.dataset.act;
+      if (actName === 'pick') {
         togglePicked(qid);
-      } else if (act.dataset.act === 'detail') {
+      } else if (actName === 'detail') {
         openQuestionDetail(qid);
-      } else if (act.dataset.act === 'practice') {
+      } else if (actName === 'practice') {
         startSession({ mode: 'single', ids: [qid], title: qPartName(Q_BY_ID.get(qid)) + ' · 单题练习' });
-      } else if (act.dataset.act === 'remove') {
+      } else if (actName === 'ai-edit') {
+        openAiNoteEditor(qid);
+      } else if (actName === 'ai-run') {
+        if (!window.RailAI) { toast('AI 助手暂不可用', 'bad'); return; }
+        window.RailAI.open({ host: 'wrong', qid: qid, auto: 'wrong' });
+      } else if (actName === 'remove') {
         delete store.wrong[qid];
+        delete store.wrongFolderMap[qid];
         if (state.picked) state.picked.delete(qid);
         saveStore();
         updateNavBadges();
         renderWrong();
-        toast('已移出错题本');
+        toast('已移出历史记录');
       }
+    });
+    $('#favList').addEventListener('click', function (e) {
+      if (handleHistoryFolderClick(e, 'fav')) return;
+      var card = e.target.closest('.review-card');
+      if (!card) return;
+      var act = e.target.closest('[data-act]');
+      var qid = card.dataset.qid;
+      if (!act) { openQuestionDetail(qid); return; }
+      var actName = act.dataset.act;
+      if (actName === 'pick') {
+        togglePicked(qid);
+      } else if (actName === 'detail') {
+        openQuestionDetail(qid);
+      } else if (actName === 'practice') {
+        startSession({ mode: 'single', ids: [qid], title: qPartName(Q_BY_ID.get(qid)) + ' · 单题练习' });
+      } else if (actName === 'remove') {
+        delete store.fav[qid];
+        if (state.picked) state.picked.delete(qid);
+        saveStore();
+        updateNavBadges();
+        renderWrong();
+        toast('已取消收藏');
+      }
+    });
+    $('#favBtn').addEventListener('click', function () {
+      var q = currentQuestion();
+      if (!q) return;
+      openFavoriteDialog(q.id);
+    });
+    $('#wrongFolderTarget').addEventListener('change', function () {
+      var value = this.value || '';
+      if (value && !wrongFolderExists(value)) value = '';
+      store.settings.wrongTargetFolder = value;
+      saveStore();
+      renderWrongFolderTarget();
+      toast(value ? '之后做错的题会自动归入「' + wrongFolderName(value) + '」' : '错题暂不自动归入目录');
+    });
+    $('#homeNewWrongFolder').addEventListener('click', function () {
+      openFolderNameDialog('wrong', null, function (folder) {
+        store.settings.wrongTargetFolder = folder.id;
+        saveStore();
+        renderWrongFolderTarget();
+        toast('已新建并选中目录「' + folder.name + '」');
+      });
     });
 
     $('#statsPartTabs').addEventListener('click', function (e) {
@@ -11359,6 +12058,17 @@ window.QUIZ = {
       if (store.expNotes) delete store.expNotes[id];
       saveStore();
       if (currentQuestion() === q) renderExplanation(q);
+      return true;
+    },
+    saveAiAnalysis: function (id, text, mode) {
+      var q = Q_BY_ID.get(id);
+      if (!q) return false;
+      var next = String(text || '').replace(/\r\n?/g, '\n').trim();
+      if (!next) return false;
+      store.aiNotes = store.aiNotes || {};
+      store.aiNotes[id] = { text: next, ts: Date.now(), mode: mode || 'check' };
+      saveStore();
+      if (state.view === 'wrong' && state.historyTab !== 'fav') renderWrong();
       return true;
     },
     toast: function (msg, kind) { toast(msg, kind); },
@@ -13170,12 +13880,14 @@ window.QUIZ = {
   function hostSlotId(host) {
     if (host === 'review') return 'railAiReviewSlot';
     if (host === 'detail') return 'railAiDetailSlot';
+    if (host === 'wrong') return 'railAiWrongSlot';
     return 'railAiPracticeSlot';
   }
 
   function defaultHost() {
     if ($('#modalRoot .modal')) return 'detail';
     if ($('#view-review') && $('#view-review').classList.contains('active')) return 'review';
+    if ($('#view-wrong') && $('#view-wrong').classList.contains('active')) return 'wrong';
     return 'practice';
   }
 
@@ -13512,6 +14224,7 @@ window.QUIZ = {
             card.cacheTag.classList.remove('hidden');
             card.cacheTag.textContent = '本地缓存';
             addCardFooter(card, entry.text, { mode: mode });
+            if (q && mode !== 'free' && window.RailApp && window.RailApp.saveAiAnalysis) window.RailApp.saveAiAnalysis(q.id, entry.text, mode);
             state.history.push({ role: 'user', content: display });
             state.history.push({ role: 'assistant', content: entry.text });
             setBusy(false);
@@ -13568,6 +14281,7 @@ window.QUIZ = {
       state.history.push({ role: 'user', content: historyUser });
       state.history.push({ role: 'assistant', content: text });
       setBusy(false);
+      if (q && mode !== 'free' && window.RailApp && window.RailApp.saveAiAnalysis) window.RailApp.saveAiAnalysis(q.id, text, mode);
       if (key) cachePut({ key: key, qid: q ? q.id : '', mode: mode, text: text, ts: Date.now(), model: state.settings.model });
     }).catch(function (err) {
       setBusy(false);
