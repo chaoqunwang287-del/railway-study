@@ -3338,7 +3338,7 @@ html[data-theme="dark"] #favBtn.active { color: #fbc84a; border-color: rgba(245,
 }
 
 </style>
-<link rel="stylesheet" href="v118.css?v=1.21.0">
+<link rel="stylesheet" href="v118.css?v=1.22.0">
 </head>
 <body data-view="home">
 
@@ -3416,7 +3416,7 @@ html[data-theme="dark"] #favBtn.active { color: #fbc84a; border-color: rgba(245,
   <section class="view view-home" id="view-home">
     <div class="hero">
       <div class="hero-main">
-<button type="button" class="hero-badge version-badge" id="versionBtn" title="查看版本更新日志"><span class="pulse-dot"></span> 2026 版 · 纯净分享版 <b id="appVersionLabel">v1.21.0</b><svg><use href="#i-chevron-down"></use></svg></button>
+<button type="button" class="hero-badge version-badge" id="versionBtn" title="查看版本更新日志"><span class="pulse-dot"></span> 2026 版 · 纯净分享版 <b id="appVersionLabel">v1.22.0</b><svg><use href="#i-chevron-down"></use></svg></button>
         <h1>铁路货运<em>学习站</em></h1>
         <p class="hero-sub">按等级、专题、题型练习，支持随机抽题和模拟考试；也可以导入自己的 Word / Excel / PDF 题库。</p>
         <div class="hero-btns">
@@ -5398,6 +5398,37 @@ window.QUIZ = {
     return syncCanonical({ settings: (ai && ai.settings) || null, docs: docs });
   }
 
+  /* AI settings are sent as one blob. The active provider/model/base URL should
+     follow the most recently edited blob, but credentials saved for other
+     providers must not disappear just because that blob came from a device that
+     had not seen them yet (or because a concurrent edit won the timestamp race).
+     Keep the newer blob and fill provider keys missing from it with the other
+     side's keys. An explicit newer empty string still wins over an older value,
+     so deliberately clearing a key remains possible. */
+  function syncMergeAiProviderKeys(localAi, remoteAi) {
+    if (!localAi || !localAi.settings || typeof localAi.settings !== 'object'
+      || !remoteAi || !remoteAi.settings || typeof remoteAi.settings !== 'object') return null;
+    var localNewer = (Number(localAi.savedAt) || 0) > (Number(remoteAi.savedAt) || 0);
+    var newer = (localNewer ? localAi : remoteAi).settings;
+    var older = (localNewer ? remoteAi : localAi).settings;
+    var merged = syncClone(newer);
+    var keys = {};
+    function takeKeys(src, overwrite) {
+      var map = src && src.providerKeys;
+      if (!map || typeof map !== 'object' || Array.isArray(map)) return;
+      Object.keys(map).forEach(function (id) {
+        if (id === '__proto__' || id === 'constructor' || id === 'prototype') return;
+        if (!overwrite && Object.prototype.hasOwnProperty.call(keys, id)) return;
+        if (map[id] == null) return;
+        keys[id] = String(map[id]);
+      });
+    }
+    takeKeys(older, false);
+    takeKeys(newer, true);
+    merged.providerKeys = keys;
+    return merged;
+  }
+
   async function syncPayload(payload, preferFileName) {
     if (!payload) {
       payload = {
@@ -5873,9 +5904,15 @@ window.QUIZ = {
       var localAiStamp = Number(localAi && localAi.savedAt) || 0;
       var useRemoteAi = !!remoteAi && Number(remoteAi.savedAt) >= localAiStamp;
       var chosenAi = useRemoteAi ? remoteAi : (localAi || { settings: null, docs: [], savedAt: 0 });
+      var mergedAiSettings = syncMergeAiProviderKeys(localAi, remoteAi);
+      if (mergedAiSettings) {
+        chosenAi = { settings: mergedAiSettings, docs: Array.isArray(chosenAi.docs) ? chosenAi.docs : [], savedAt: chosenAi.savedAt };
+      }
       var aiNeedsPublish = false;
       if (!remote) aiNeedsPublish = true;
-      else if (!useRemoteAi) aiNeedsPublish = !!localAi && syncAiCanon(localAi) !== syncAiCanon(remoteAi);
+      else aiNeedsPublish = !!chosenAi && syncAiCanon(chosenAi) !== syncAiCanon(remoteAi);
+      var applyAiLocal = !!chosenAi && !!(chosenAi.settings || Array.isArray(chosenAi.docs)) &&
+        (useRemoteAi || syncAiCanon(chosenAi) !== syncAiCanon(localAi));
       var comparableMerged = syncComparableStore(merged);
       var storeNeedsPublish = !remoteStore || comparableMerged !== syncComparableStore(remoteStore);
       var needsPublish = storeNeedsPublish || aiNeedsPublish;
@@ -5884,9 +5921,9 @@ window.QUIZ = {
       else if (remoteStore) finalMerged.settings.lastChangeAt = Number(remoteStore.settings && remoteStore.settings.lastChangeAt) || finalMerged.settings.lastChangeAt;
       var storeChanged = syncComparableStore(store) !== syncComparableStore(finalMerged);
       if (storeChanged) {
-        await syncApplyStore(finalMerged, useRemoteAi ? remoteAi : null);
-      } else if (useRemoteAi && window.RailAI && typeof window.RailAI.applySyncData === 'function') {
-        try { await window.RailAI.applySyncData({ settings: remoteAi.settings, docs: remoteAi.docs, savedAt: remoteAi.savedAt }); } catch (e) {}
+        await syncApplyStore(finalMerged, applyAiLocal ? chosenAi : null);
+      } else if (applyAiLocal && window.RailAI && typeof window.RailAI.applySyncData === 'function') {
+        try { await window.RailAI.applySyncData({ settings: chosenAi.settings, docs: chosenAi.docs, savedAt: chosenAi.savedAt }); } catch (e) {}
       }
       if (needsPublish) {
         var payload = { format: 'rail-sync', version: 2, savedAt: finalMerged.settings.lastChangeAt, store: finalMerged };
@@ -12948,8 +12985,18 @@ window.QUIZ = {
     applyQuestionScale();
   }
 
-  var APP_VERSION = 'v1.21.0';
+  var APP_VERSION = 'v1.22.0';
   var CHANGELOG = [
+    {
+      version: 'v1.22.0',
+      round: 25,
+      changes: [
+        '修复切换不同 AI 服务商或模型后原有 API Key 丢失的问题：每个服务商的 Key 分别保存；在设置中切换服务商、修改 Key 或选择其他模型后，即使取消或直接关窗也会立即保留，不再出现切回旧服务商 Key 为空或在保存时被覆盖清空',
+        '云端自动同步刷新 AI 设置时，不再清空正在编辑的 Key 草稿；云端较新的服务商、接口地址和模型配置会正常生效，同时保留本机其他服务商已填的 Key',
+        '多端同步合并 AI 服务商凭据：不同设备分别配置不同服务商的 Key 时全部保留；最新设备当前使用的服务商、模型、接口地址和 Key 生效；较新一侧显式清空的 Key 可正常清除旧值，合并结果会自动回传云端',
+        '补全 AI 设置回归测试至 20 项、同步测试至 117 项，覆盖切换服务商自动保存、取消关窗、云端刷新与跨端合并；更新 README 与版本说明'
+      ]
+    },
     {
       version: 'v1.21.0',
       round: 24,
@@ -14693,6 +14740,30 @@ window.QUIZ = {
       });
   }
 
+  function rememberProviderKeyDraft(providerId, value) {
+    if (!isKnownProviderId(providerId)) return;
+    var key = String(value == null ? '' : value).trim();
+    var previousDraft = Object.prototype.hasOwnProperty.call(settingsDraftKeys, providerId)
+      ? String(settingsDraftKeys[providerId] == null ? '' : settingsDraftKeys[providerId]).trim() : '';
+    settingsDraftKeys[providerId] = key;
+    var storedKeys = state.settings.providerKeys || {};
+    var storedKey = String(storedKeys[providerId] == null ? '' : storedKeys[providerId]).trim();
+    var isActiveProvider = state.settings.provider === providerId;
+    var activeKey = isActiveProvider ? String(state.settings.apiKey || '').trim() : null;
+    // The model/provider picker promises that switching providers remembers the
+    // current provider's key. Persist it right away rather than keeping it only
+    // in the dialog's memory: closing the dialog or receiving a cloud refresh
+    // must not throw away a key that has already been entered and switched away.
+    if (previousDraft === key && storedKey === key && (activeKey === null || activeKey === key)) return;
+    var nextKeys = {};
+    Object.keys(settingsDraftKeys).forEach(function (id) {
+      if (isKnownProviderId(id)) nextKeys[id] = String(settingsDraftKeys[id] == null ? '' : settingsDraftKeys[id]).trim();
+    });
+    state.settings.providerKeys = nextKeys;
+    if (isActiveProvider) state.settings.apiKey = key;
+    saveSettings();
+  }
+
   function switchProviderTo(providerId, opts) {
     opts = opts || {};
     var providerSel = $('#railAiProvider');
@@ -14700,9 +14771,7 @@ window.QUIZ = {
     var keyInput = $('#railAiKey');
     var p = providerById(providerId);
     var oldProviderId = settingsActiveProvider || (providerSel ? String(providerSel.value || '') : '');
-    if (keyInput && isKnownProviderId(oldProviderId)) {
-      settingsDraftKeys[oldProviderId] = String(keyInput.value || '').trim();
-    }
+    if (keyInput && isKnownProviderId(oldProviderId)) rememberProviderKeyDraft(oldProviderId, keyInput.value);
     settingsActiveProvider = p.id;
     if (providerSel) providerSel.value = p.id;
     modelSyncSeq += 1;
@@ -17042,8 +17111,22 @@ window.QUIZ = {
     try {
       var changed = false;
       if (data.settings && typeof data.settings === 'object') {
-        state.settings = normalizeSettings(data.settings);
-        settingsDraftKeys = {};
+        var incomingSettings = normalizeSettings(data.settings);
+        // Auto-sync can refresh AI settings while the settings dialog is open.
+        // Keep the per-provider key drafts already loaded/switched in the dialog;
+        // clearing this map here made another provider's saved key disappear as
+        // soon as the next model/provider switch happened. Still add provider
+        // keys that arrived from another device and are not in the open dialog.
+        if ($('#railAiSettings')) {
+          Object.keys(incomingSettings.providerKeys || {}).forEach(function (id) {
+            if (isKnownProviderId(id) && !Object.prototype.hasOwnProperty.call(settingsDraftKeys, id)) {
+              settingsDraftKeys[id] = String(incomingSettings.providerKeys[id] || '');
+            }
+          });
+        } else {
+          settingsDraftKeys = {};
+        }
+        state.settings = incomingSettings;
         lsWrite(LS_SETTINGS, state.settings);
         changed = true;
       }
@@ -17612,7 +17695,7 @@ window.QUIZ = {
   if (document.readyState === 'complete') setTimeout(showBootRecovery, 500);
 })();
 </script>
-<script src="v118.js?v=1.21.0"></script>
-<script src="v118-ai.js?v=1.21.0"></script>
+<script src="v118.js?v=1.22.0"></script>
+<script src="v118-ai.js?v=1.22.0"></script>
 </body>
 </html>
