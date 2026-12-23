@@ -3338,7 +3338,7 @@ html[data-theme="dark"] #favBtn.active { color: #fbc84a; border-color: rgba(245,
 }
 
 </style>
-<link rel="stylesheet" href="v118.css?v=1.20.0">
+<link rel="stylesheet" href="v118.css?v=1.21.0">
 </head>
 <body data-view="home">
 
@@ -3416,7 +3416,7 @@ html[data-theme="dark"] #favBtn.active { color: #fbc84a; border-color: rgba(245,
   <section class="view view-home" id="view-home">
     <div class="hero">
       <div class="hero-main">
-<button type="button" class="hero-badge version-badge" id="versionBtn" title="查看版本更新日志"><span class="pulse-dot"></span> 2026 版 · 纯净分享版 <b id="appVersionLabel">v1.20.0</b><svg><use href="#i-chevron-down"></use></svg></button>
+<button type="button" class="hero-badge version-badge" id="versionBtn" title="查看版本更新日志"><span class="pulse-dot"></span> 2026 版 · 纯净分享版 <b id="appVersionLabel">v1.21.0</b><svg><use href="#i-chevron-down"></use></svg></button>
         <h1>铁路货运<em>学习站</em></h1>
         <p class="hero-sub">按等级、专题、题型练习，支持随机抽题和模拟考试；也可以导入自己的 Word / Excel / PDF 题库。</p>
         <div class="hero-btns">
@@ -4705,7 +4705,9 @@ window.QUIZ = {
     IMPORTED_IDS.forEach(function (id) { Q_BY_ID.delete(id); });
     IMPORTED_IDS.clear();
     (store.imports || []).forEach(function (bank) {
-      (bank.questions || []).forEach(function (q) {
+      if (!bank || typeof bank !== 'object' || !bank.id) return;
+      (Array.isArray(bank.questions) ? bank.questions : []).forEach(function (q) {
+        if (!q || typeof q !== 'object' || !q.id) return;
         q.imported = true;
         q.importName = bank.name;
         q.categoryLabel = bank.name;
@@ -4716,6 +4718,54 @@ window.QUIZ = {
   }
 
   registerImportedQuestions();
+
+  function normalizePlainMap(raw) {
+    return raw && typeof raw === 'object' && !Array.isArray(raw) ? raw : {};
+  }
+
+  /* 本机旧缓存或同步快照中偶尔会夹带不完整条目；启动时过滤掉，避免整个首页脚本中断。 */
+  function normalizePracticeRecord(raw, allowMissingIds) {
+    if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null;
+    var ids = Array.isArray(raw.ids) ? raw.ids.filter(function (id) { return id != null; }) : [];
+    if (!ids.length && !allowMissingIds) return null;
+    var out = Object.assign({}, raw, { ids: ids });
+    ['answers', 'draft', 'essayOk', 'essayPending', 'notes'].forEach(function (k) {
+      out[k] = normalizePlainMap(raw[k]);
+    });
+    out.index = Math.max(0, Math.min(ids.length - 1, parseInt(raw.index, 10) || 0));
+    return out;
+  }
+
+  function normalizeLastPractice(raw) {
+    return normalizePracticeRecord(raw);
+  }
+
+  function normalizeImportedBanks(raw) {
+    var out = [];
+    if (!Array.isArray(raw)) return out;
+    raw.forEach(function (bank) {
+      if (!bank || typeof bank !== 'object' || Array.isArray(bank) || !bank.id) return;
+      var copy = Object.assign({}, bank);
+      var questions = [];
+      (Array.isArray(bank.questions) ? bank.questions : []).forEach(function (q) {
+        if (q && typeof q === 'object' && !Array.isArray(q) && q.id) questions.push(q);
+      });
+      copy.questions = questions;
+      out.push(copy);
+    });
+    return out;
+  }
+
+  function normalizePracticeHistoryList(raw) {
+    var out = [];
+    if (!Array.isArray(raw)) return out;
+    raw.forEach(function (rec) {
+      // 历史记录允许只有统计字段的记录（同步合并/旧版本导出可能没有 ids），不能因此丢弃。
+      var clean = normalizePracticeRecord(rec, true);
+      if (clean) out.push(clean);
+    });
+    return out;
+  }
 
   function normalizeStore(parsed) {
     if (!parsed || typeof parsed !== 'object') return emptyStore();
@@ -4758,7 +4808,7 @@ window.QUIZ = {
       })(),
       favFolders: favFolders,
       aiNotes: normalizeAiNotes(parsed.aiNotes),
-      last: parsed.last || null,
+      last: normalizeLastPractice(parsed.last),
       tags: customTags,
       defaultTags: defaultTags,
       tagSettings: parsed.tagSettings && typeof parsed.tagSettings === 'object'
@@ -4773,8 +4823,8 @@ window.QUIZ = {
       expNotes: parsed.expNotes && typeof parsed.expNotes === 'object' ? parsed.expNotes : base.expNotes,
       qNotes: parsed.qNotes && typeof parsed.qNotes === 'object' ? parsed.qNotes : base.qNotes,
       reviewMarks: parsed.reviewMarks && typeof parsed.reviewMarks === 'object' ? parsed.reviewMarks : base.reviewMarks,
-      imports: Array.isArray(parsed.imports) ? parsed.imports : base.imports,
-      history: Array.isArray(parsed.history) ? parsed.history : base.history,
+      imports: normalizeImportedBanks(parsed.imports),
+      history: normalizePracticeHistoryList(parsed.history),
       sessionSummaries: parsed.sessionSummaries && typeof parsed.sessionSummaries === 'object' && !Array.isArray(parsed.sessionSummaries) ? parsed.sessionSummaries : base.sessionSummaries,
       reviewSchedule: parsed.reviewSchedule && typeof parsed.reviewSchedule === 'object' && !Array.isArray(parsed.reviewSchedule) ? parsed.reviewSchedule : base.reviewSchedule,
       moduleUndo: parsed.moduleUndo && typeof parsed.moduleUndo === 'object' && !Array.isArray(parsed.moduleUndo) ? parsed.moduleUndo : base.moduleUndo
@@ -6813,16 +6863,121 @@ window.QUIZ = {
       syncPaletteModuleBar();
       return;
     }
-    if (Object.keys(p.answers || {}).length) recordPracticeHistory(p, 'paused');
-    startSession({
-      mode: 'bank',
-      ids: ids,
-      title: bank.name + (wanted ? ' · ' + wanted : ''),
-      bankId: bank.id,
-      bankModule: wanted,
-      wrongFolderId: p.wrongFolderId || ''
-    });
-    toast(wanted ? '已切换到「' + wanted + '」模块，共 ' + ids.length + ' 题' : '已切换到全部模块，共 ' + ids.length + ' 题');
+
+    function scopedData(source, targetIds) {
+      var out = {};
+      ['answers', 'draft', 'essayOk', 'essayPending', 'notes'].forEach(function (key) {
+        out[key] = {};
+        var src = source && source[key];
+        if (!src || typeof src !== 'object') return;
+        targetIds.forEach(function (id) {
+          if (Object.prototype.hasOwnProperty.call(src, id)) out[key][id] = src[id];
+        });
+      });
+      return out;
+    }
+
+    /* 每个题库的「全部题」和各个知识点模块各看各的暂停记录；切走时保存，切回来继续。 */
+    function pausedScopeRecord() {
+      var wantedSet = {};
+      ids.forEach(function (id) { wantedSet[id] = true; });
+      var best = null;
+      (store.history || []).forEach(function (rec) {
+        if (!rec || rec.status !== 'paused' || rec.mode !== 'bank' || rec.bankId !== bank.id) return;
+        if ((rec.bankModule == null ? '' : String(rec.bankModule)) !== wanted) return;
+        if (!Array.isArray(rec.ids) || !rec.ids.some(function (id) { return wantedSet[id] && Q_BY_ID.has(id); })) return;
+        if (!best || (Number(rec.endTs) || 0) > (Number(best.endTs) || 0)) best = rec;
+      });
+      return best;
+    }
+
+    function saveCurrentAndStart(seed, startIndex, historyId) {
+      if (state.practice !== p) return;
+      if (Object.keys(p.answers || {}).length) recordPracticeHistory(p, 'paused');
+      seed = seed || {};
+      startSession({
+        mode: 'bank',
+        ids: ids,
+        index: startIndex || 0,
+        answers: seed.answers || {},
+        draft: seed.draft || {},
+        essayOk: seed.essayOk || {},
+        essayPending: seed.essayPending || {},
+        notes: seed.notes || {},
+        startTs: seed.startTs || undefined,
+        historyId: historyId || '',
+        title: bank.name + (wanted ? ' · ' + wanted : ''),
+        bankId: bank.id,
+        bankModule: wanted,
+        wrongFolderId: seed.wrongFolderId || p.wrongFolderId || ''
+      });
+    }
+
+    function askScopeChoice(overlap) {
+      return new Promise(function (resolve) {
+        var settled = false;
+        function choose(v) {
+          if (settled) return;
+          settled = true;
+          closeModal();
+          resolve(v);
+        }
+        openModal(
+          '<div class="modal-head"><div><h2>在「' + esc(wanted) + '」怎么开始？</h2></div>' +
+            '<button type="button" class="modal-close" data-close aria-label="关闭"><svg><use href="#i-x"></use></svg></button></div>' +
+          '<div class="modal-body"><p>「' + esc(wanted) + '」里有 <b>' + overlap + '</b> 道题已经在「全部题」中作答过。</p>' +
+            '<p class="modal-sub">可以在本模块从头开始，也可以把「全部题」里已答过的记录带进本模块。无论选哪种，「全部题」自己的进度都会原样保留，切回去可以继续。</p></div>' +
+          '<div class="modal-foot"><button type="button" class="btn btn-soft" data-close>取消</button>' +
+            '<button type="button" class="btn btn-soft" id="v121ScopeFresh">在本模块从头刷</button>' +
+            '<button type="button" class="btn btn-primary" id="v121ScopeCarry">保留已刷记录</button></div>',
+          { onClose: function () { if (!settled) { settled = true; resolve('cancel'); } } }
+        );
+        $('#v121ScopeFresh').addEventListener('click', function () { choose('fresh'); });
+        $('#v121ScopeCarry').addEventListener('click', function () { choose('carry'); });
+      });
+    }
+
+    var saved = pausedScopeRecord();
+    if (saved) {
+      var savedSeed = scopedData(saved, ids);
+      savedSeed.startTs = saved.startTs || undefined;
+      savedSeed.wrongFolderId = saved.wrongFolderId || '';
+      saveCurrentAndStart(savedSeed, clamp(Number(saved.index) || 0, 0, ids.length - 1), saved.id);
+      toast(wanted ? '已恢复「' + wanted + '」上次的练习进度，共 ' + ids.length + ' 题' : '已恢复「全部题」上次的练习进度，共 ' + ids.length + ' 题');
+      return;
+    }
+
+    function startFresh() {
+      saveCurrentAndStart({}, 0, '');
+      toast(wanted ? '已在本模块从头开始，共 ' + ids.length + ' 题；「全部题」进度已保留' : '已切换到全部模块，共 ' + ids.length + ' 题');
+    }
+
+    var overlap = 0;
+    if (current === '' && wanted) {
+      ids.forEach(function (id) { if (p.answers && p.answers[id]) overlap++; });
+    }
+    if (current === '' && wanted && overlap) {
+      askScopeChoice(overlap).then(function (choice) {
+        if (choice === 'cancel') { syncPaletteModuleBar(); return; }
+        if (state.practice !== p) return;
+        if (choice === 'carry') {
+          var seed = scopedData(p, ids);
+          seed.startTs = p.startTs || undefined;
+          seed.wrongFolderId = p.wrongFolderId || '';
+          var firstNew = 0;
+          for (var i = 0; i < ids.length; i++) {
+            if (!seed.answers[ids[i]]) { firstNew = i; break; }
+          }
+          saveCurrentAndStart(seed, firstNew, '');
+          toast('已切换到「' + wanted + '」，并保留本模块里已刷过的 ' + overlap + ' 道题；「全部题」进度也已保存');
+        } else {
+          startFresh();
+        }
+        syncPaletteModuleBar();
+      });
+      return;
+    }
+    startFresh();
   }
 
   function startSession(opts) {
@@ -6831,16 +6986,18 @@ window.QUIZ = {
     var mode = opts.mode || 'practice';
     var targetFolder = targetWrongFolderId();
     var useTarget = mode === 'practice' || mode === 'bank' || mode === 'exam';
+    var initialIndex = parseInt(opts.index, 10) || 0;
+    initialIndex = Math.max(0, Math.min(opts.ids.length - 1, initialIndex));
     state.practice = {
       mode: mode,
       ids: opts.ids.slice(),
-      index: 0,
-      answers: {},
-      draft: {},
-      essayOk: {},
-      essayPending: {},
-      notes: {},
-      startTs: now,
+      index: initialIndex,
+      answers: Object.assign({}, opts.answers || {}),
+      draft: Object.assign({}, opts.draft || {}),
+      essayOk: Object.assign({}, opts.essayOk || {}),
+      essayPending: Object.assign({}, opts.essayPending || {}),
+      notes: Object.assign({}, opts.notes || {}),
+      startTs: opts.startTs || now,
       deadline: opts.deadline || null,
       durationMs: opts.durationMs || null,
       title: opts.title || '练习',
@@ -6848,7 +7005,7 @@ window.QUIZ = {
       wrongFolderId: opts.wrongFolderId != null ? opts.wrongFolderId : (useTarget ? targetFolder : ''),
       bankId: opts.bankId || '',
       bankModule: opts.bankModule == null ? '' : String(opts.bankModule),
-      historyId: newHistoryId(),
+      historyId: opts.historyId || newHistoryId(),
       finished: false
     };
     state.result = null;
@@ -12791,8 +12948,18 @@ window.QUIZ = {
     applyQuestionScale();
   }
 
-  var APP_VERSION = 'v1.20.0';
+  var APP_VERSION = 'v1.21.0';
   var CHANGELOG = [
+    {
+      version: 'v1.21.0',
+      round: 24,
+      changes: [
+        '练习模块切换会分别保留进度：在全部题或任一知识点模块里答过题后切换，回来会自动继续上次的题号、答案、草稿和自评，不再从空白开始；不同模块互不覆盖，作答仍按原题库和知识点归入错题、复习计划并参与多端同步',
+        '从「全部题」首次切换到某个知识点模块，且其中有题已在全部题里答过时，会先询问「在本模块从头刷」还是「保留已刷记录」：选保留只带入该模块的已答内容和题号，不重复计分；选从头刷不会影响全部题的原记录；取消则留在当前范围',
+        '修复旧缓存或不完整的本机数据可能导致首页启动中断的问题：载入时清洗题库、历史、当前练习和设置；如果仍有异常，页面会显示「重新加载 / 修复本机缓存并重载」，修复前自动备份原始缓存，云端同步数据不受影响',
+        '补充 v1.21 自动化回归（模块进度、重叠选择、取消/保留/从头刷、多端共享字段）和启动缓存容错、修复备份验证；更新 README 与发布版本'
+      ]
+    },
     {
       version: 'v1.20.0',
       round: 23,
@@ -17404,7 +17571,48 @@ window.QUIZ = {
 })();
 
 </script>
-<script src="v118.js?v=1.20.0"></script>
-<script src="v118-ai.js?v=1.20.0"></script>
+<script>
+/* 启动兜底：旧缓存里的异常条目若阻止首页启动，至少给出可操作的恢复入口，不能只留下空白。 */
+(function () {
+  'use strict';
+  var PROGRESS_KEY = 'rail_quiz_pureshare_progress_v1';
+  var BACKUP_KEY = 'rail_quiz_pureshare_progress_recovery_backup_v1';
+  var checking = false;
+  function showBootRecovery() {
+    if (checking || document.getElementById('bootRecovery')) return;
+    if (document.querySelector('.view.active')) return;
+    checking = true;
+    var box = document.createElement('div');
+    box.id = 'bootRecovery';
+    box.setAttribute('role', 'alert');
+    box.style.cssText = 'position:relative;z-index:99999;margin:22px auto;padding:20px;max-width:680px;border:1px solid #d8e0ef;border-radius:16px;background:#fff;color:#1c2b4a;font:14px/1.75 system-ui,sans-serif;box-shadow:0 12px 32px rgba(23,43,84,.12)';
+    box.innerHTML =
+      '<h2 style="margin:0 0 8px;font-size:18px">页面加载遇到问题</h2>' +
+      '<p style="margin:0 0 12px">本机保存的旧缓存中可能有不完整的题库或练习记录，阻止了首页显示。你的云端同步数据没有被删除。</p>' +
+      '<p style="margin:0 0 14px;color:#54617b">建议先点「重新加载」。如果仍然空白，再点「修复本机缓存并重载」：会先备份原始缓存，再清除本机学习进度，让页面重新启动并尝试从云端同步恢复。</p>' +
+      '<div style="display:flex;gap:10px;flex-wrap:wrap">' +
+      '<button id="bootRetry" type="button" style="padding:9px 16px;border:1px solid #d8e0ef;border-radius:10px;background:#f5f8ff;color:#1b4fc4;font-weight:700;cursor:pointer">重新加载</button>' +
+      '<button id="bootRepair" type="button" style="padding:9px 16px;border:0;border-radius:10px;background:#1b5cff;color:#fff;font-weight:700;cursor:pointer">修复本机缓存并重载</button></div>';
+    (document.body || document.documentElement).appendChild(box);
+    document.getElementById('bootRetry').addEventListener('click', function () { location.reload(); });
+    document.getElementById('bootRepair').addEventListener('click', function () {
+      try {
+        var raw = localStorage.getItem(PROGRESS_KEY);
+        if (raw) localStorage.setItem(BACKUP_KEY, raw);
+      } catch (e) {}
+      try { localStorage.removeItem(PROGRESS_KEY); } catch (e) {}
+      location.reload();
+    });
+    window.__railBootRecoveryShown = true;
+  }
+  function checkBoot() { setTimeout(showBootRecovery, 120); }
+  window.addEventListener('error', checkBoot);
+  window.addEventListener('unhandledrejection', checkBoot);
+  window.addEventListener('load', function () { setTimeout(showBootRecovery, 500); });
+  if (document.readyState === 'complete') setTimeout(showBootRecovery, 500);
+})();
+</script>
+<script src="v118.js?v=1.21.0"></script>
+<script src="v118-ai.js?v=1.21.0"></script>
 </body>
 </html>
