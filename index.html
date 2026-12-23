@@ -1034,13 +1034,17 @@ html[data-theme="dark"] .stem-mark { background: rgba(255, 205, 70, .34); color:
 .palette-close { display: none; }
 .palette-legend { display: flex; flex-wrap: wrap; gap: 7px 11px; margin: 12px 0; padding-bottom: 11px; border-bottom: 1px solid var(--line); }
 .palette-legend span { display: inline-flex; align-items: center; gap: 4px; color: var(--muted); font-size: 9px; }
+.palette-module { display: flex; align-items: center; gap: 8px; margin: 0 0 10px; padding: 7px 8px; flex: none; border: 1px solid var(--line); border-radius: 10px; background: var(--brand-soft); }
+.palette-module[hidden] { display: none; }
+.palette-module label { flex: none; color: var(--ink-2); font-size: 10.5px; font-weight: 800; white-space: nowrap; }
+.palette-module select { flex: 1; min-width: 0; height: 30px; padding: 0 7px; border: 1px solid var(--line); border-radius: 8px; background: var(--surface); color: var(--ink); font: inherit; font-size: 11px; cursor: pointer; }
 .dot { width: 7px; height: 7px; border-radius: 2px; background: var(--surface-3); }
 .dot.current { background: var(--brand); }
 .dot.ok { background: var(--green); }
 .dot.bad { background: var(--red); }
 .dot.todo { background: var(--line-strong); }
 
-.palette { display: grid; grid-template-columns: repeat(5, 1fr); gap: 6px; overflow-y: auto; padding: 2px; scrollbar-width: thin; }
+.palette { display: grid; grid-template-columns: repeat(5, 1fr); align-content: start; gap: 6px; overflow-y: auto; padding: 2px; scrollbar-width: thin; }
 .palette button {
   height: 31px;
   display: grid;
@@ -3289,9 +3293,12 @@ body.rail-ai-drawer-open .rail-ai-fab { opacity: 0; pointer-events: none; transf
   .folder-body { padding: 12px; }
   .folder-body .review-grid { margin: 0; }
   .folder-subgroup + .folder-subgroup { margin-top: 14px; }
-  .folder-subgroup-head { display: flex; align-items: center; gap: 8px; margin: 0 2px 8px; color: var(--ink-2); font-size: 11.5px; }
+  .folder-subgroup-head { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; margin: 0 2px 8px; color: var(--ink-2); font-size: 11.5px; }
   .folder-subgroup-head b { font-weight: 800; }
   .folder-subgroup-head span { color: var(--muted); font-size: 10.5px; }
+  .folder-subgroup-head .subgroup-pick { margin-left: auto; padding: 3px 8px; border: 1px solid var(--line); border-radius: 999px; background: var(--surface); color: var(--brand); font: inherit; font-size: 10.5px; font-weight: 700; white-space: nowrap; cursor: pointer; }
+  .folder-subgroup-head .subgroup-pick:hover { border-color: var(--brand); }
+  .folder-subgroup-head .subgroup-pick.on { border-color: transparent; background: var(--brand); color: #fff; }
 .folder-empty { margin: 0; padding: 16px; border: 1px dashed var(--line); border-radius: 10px; color: var(--muted); font-size: 11.5px; text-align: center; }
 .review-ai { margin-top: 9px; padding: 9px 11px; border: 1px solid color-mix(in srgb, var(--brand) 18%, var(--line)); border-radius: 10px; background: var(--brand-soft); color: var(--ink-2); font-size: 11.5px; line-height: 1.65; }
 .review-ai b { display: block; margin-bottom: 2px; color: var(--brand); font-size: 10px; }
@@ -3331,7 +3338,7 @@ html[data-theme="dark"] #favBtn.active { color: #fbc84a; border-color: rgba(245,
 }
 
 </style>
-<link rel="stylesheet" href="v118.css?v=1.19.0">
+<link rel="stylesheet" href="v118.css?v=1.20.0">
 </head>
 <body data-view="home">
 
@@ -3409,7 +3416,7 @@ html[data-theme="dark"] #favBtn.active { color: #fbc84a; border-color: rgba(245,
   <section class="view view-home" id="view-home">
     <div class="hero">
       <div class="hero-main">
-<button type="button" class="hero-badge version-badge" id="versionBtn" title="查看版本更新日志"><span class="pulse-dot"></span> 2026 版 · 纯净分享版 <b id="appVersionLabel">v1.19.0</b><svg><use href="#i-chevron-down"></use></svg></button>
+<button type="button" class="hero-badge version-badge" id="versionBtn" title="查看版本更新日志"><span class="pulse-dot"></span> 2026 版 · 纯净分享版 <b id="appVersionLabel">v1.20.0</b><svg><use href="#i-chevron-down"></use></svg></button>
         <h1>铁路货运<em>学习站</em></h1>
         <p class="hero-sub">按等级、专题、题型练习，支持随机抽题和模拟考试；也可以导入自己的 Word / Excel / PDF 题库。</p>
         <div class="hero-btns">
@@ -3642,6 +3649,10 @@ html[data-theme="dark"] #favBtn.active { color: #fbc84a; border-color: rgba(245,
           <span><i class="dot ok"></i>正确</span>
           <span><i class="dot bad"></i>错误</span>
           <span><i class="dot todo"></i>未答</span>
+        </div>
+        <div class="palette-module hidden" id="paletteModuleBar">
+          <label for="paletteModuleSelect">练习模块</label>
+          <select id="paletteModuleSelect" aria-label="选择练习模块"></select>
         </div>
         <div class="palette" id="palette"></div>
         <button type="button" class="btn btn-danger full hidden" id="examSubmit">交卷并查看成绩</button>
@@ -6728,6 +6739,92 @@ window.QUIZ = {
   }
 
   /* ---------------- 会话 ---------------- */
+  function practiceBankFor(p) {
+    if (!p || p.mode !== 'bank' || !p.ids || !p.ids.length) return null;
+    var banks = store.imports || [];
+    if (p.bankId) return banks.find(function (b) { return b && b.id === p.bankId; }) || null;
+    // 旧版本保存的练习没有 bankId：如果本轮题目全部属于同一个导入题库，仍可在答题卡里切换模块。
+    for (var i = 0; i < banks.length; i++) {
+      var bank = banks[i];
+      if (!bank || !Array.isArray(bank.questions)) continue;
+      var owned = {};
+      bank.questions.forEach(function (q) { if (q && Q_BY_ID.has(q.id)) owned[q.id] = true; });
+      if (p.ids.every(function (id) { return !!owned[id]; })) return bank;
+    }
+    return null;
+  }
+
+  function bankModuleCounts(bank) {
+    var counts = {};
+    ((bank && bank.questions) || []).forEach(function (q) {
+      if (!q || !Q_BY_ID.has(q.id)) return;
+      var m = String(q.module || '').trim();
+      if (m) counts[m] = (counts[m] || 0) + 1;
+    });
+    var names = Object.keys(counts);
+    names.sort(function (a, b) { return counts[b] - counts[a] || a.localeCompare(b, 'zh-CN'); });
+    return { counts: counts, names: names };
+  }
+
+  function syncPaletteModuleBar() {
+    var p = state.practice;
+    var bar = $('#paletteModuleBar');
+    var sel = $('#paletteModuleSelect');
+    if (!bar || !sel) return;
+    var bank = practiceBankFor(p);
+    var info = bank ? bankModuleCounts(bank) : { counts: {}, names: [] };
+    if (!p || p.mode !== 'bank' || !bank || !info.names.length) {
+      bar.classList.add('hidden');
+      sel.innerHTML = '';
+      return;
+    }
+    var total = ((bank && bank.questions) || []).filter(function (q) { return q && Q_BY_ID.has(q.id); }).length;
+    var html = '<option value="__all__">全部模块（' + total + ' 题）</option>';
+    html += info.names.map(function (name) {
+      return '<option value="' + esc('m:' + name) + '">' + esc(name) + '（' + info.counts[name] + ' 题）</option>';
+    }).join('');
+    sel.innerHTML = html;
+    var current = p.bankModule == null ? '' : String(p.bankModule);
+    if (current && info.names.indexOf(current) === -1) current = '';
+    sel.value = current ? ('m:' + current) : '__all__';
+    bar.classList.remove('hidden');
+  }
+
+  function switchPracticeModule(value) {
+    var p = state.practice;
+    if (!p || p.mode !== 'bank') return;
+    var bank = practiceBankFor(p);
+    if (!bank) return;
+    var info = bankModuleCounts(bank);
+    var wanted = String(value || '').indexOf('m:') === 0 ? String(value || '').slice(2) : '';
+    if (wanted && info.names.indexOf(wanted) === -1) { syncPaletteModuleBar(); return; }
+    var ids = [];
+    (bank.questions || []).forEach(function (q) {
+      if (!q || !Q_BY_ID.has(q.id)) return;
+      if (!wanted || String(q.module || '').trim() === wanted) ids.push(q.id);
+    });
+    if (!ids.length) {
+      toast('这个模块还没有可练的题目', 'bad');
+      syncPaletteModuleBar();
+      return;
+    }
+    var current = p.bankModule == null ? '' : String(p.bankModule);
+    if (practiceBankFor(p) === bank && current === wanted) {
+      syncPaletteModuleBar();
+      return;
+    }
+    if (Object.keys(p.answers || {}).length) recordPracticeHistory(p, 'paused');
+    startSession({
+      mode: 'bank',
+      ids: ids,
+      title: bank.name + (wanted ? ' · ' + wanted : ''),
+      bankId: bank.id,
+      bankModule: wanted,
+      wrongFolderId: p.wrongFolderId || ''
+    });
+    toast(wanted ? '已切换到「' + wanted + '」模块，共 ' + ids.length + ' 题' : '已切换到全部模块，共 ' + ids.length + ' 题');
+  }
+
   function startSession(opts) {
     stopTimer();
     var now = Date.now();
@@ -6749,6 +6846,8 @@ window.QUIZ = {
       title: opts.title || '练习',
       part: opts.part == null ? null : opts.part,
       wrongFolderId: opts.wrongFolderId != null ? opts.wrongFolderId : (useTarget ? targetFolder : ''),
+      bankId: opts.bankId || '',
+      bankModule: opts.bankModule == null ? '' : String(opts.bankModule),
       historyId: newHistoryId(),
       finished: false
     };
@@ -6790,6 +6889,8 @@ window.QUIZ = {
       title: last.title || '继续练习',
       part: last.part == null ? null : last.part,
       wrongFolderId: last.wrongFolderId || '',
+      bankId: last.bankId || '',
+      bankModule: last.bankModule == null ? '' : String(last.bankModule),
       historyId: last.historyId || newHistoryId(),
       finished: false
     };
@@ -6821,6 +6922,8 @@ window.QUIZ = {
       title: p.title,
       part: p.part,
       wrongFolderId: p.wrongFolderId || '',
+      bankId: p.bankId || '',
+      bankModule: p.bankModule == null ? '' : String(p.bankModule),
       historyId: p.historyId,
       savedAt: Date.now()
     };
@@ -6900,6 +7003,7 @@ window.QUIZ = {
         ? '已答 ' + answered + ' / ' + total
         : '正确 ' + correct + ' · 已答 ' + answered + ' / ' + total;
     }
+    syncPaletteModuleBar();
   }
 
   /* ---------------- 题干标注 ---------------- */
@@ -8033,7 +8137,9 @@ window.QUIZ = {
       correct: correct,
       wrongIds: wrongIds,
       part: p.part == null ? null : p.part,
-      wrongFolderId: p.wrongFolderId || ''
+      wrongFolderId: p.wrongFolderId || '',
+      bankId: p.bankId || '',
+      bankModule: p.bankModule == null ? '' : String(p.bankModule)
     };
     if (!store.history) store.history = [];
     var idx = store.history.findIndex(function (x) { return x.id === rec.id; });
@@ -8066,6 +8172,8 @@ window.QUIZ = {
       title: rec.title || '继续练习',
       part: rec.part == null ? null : rec.part,
       wrongFolderId: rec.wrongFolderId || '',
+      bankId: rec.bankId || '',
+      bankModule: rec.bankModule == null ? '' : String(rec.bankModule),
       historyId: rec.id,
       finished: false
     };
@@ -8079,7 +8187,14 @@ window.QUIZ = {
   function startHistoryAgain(rec) {
     var ids = (rec.ids || []).filter(function (qid) { return Q_BY_ID.has(qid); });
     if (!ids.length) { toast('这条记录已经没有可用题目', 'bad'); return; }
-    startSession({ mode: rec.mode === 'exam' ? 'bank' : (rec.mode || 'bank'), ids: ids, title: rec.title || '再练一次' });
+    startSession({
+      mode: rec.mode === 'exam' ? 'bank' : (rec.mode || 'bank'),
+      ids: ids,
+      title: rec.title || '再练一次',
+      wrongFolderId: rec.wrongFolderId || '',
+      bankId: rec.bankId || '',
+      bankModule: rec.bankModule == null ? '' : String(rec.bankModule)
+    });
   }
 
   function leavePractice() {
@@ -8748,6 +8863,11 @@ window.QUIZ = {
 
   function handleHistoryFolderClick(e, kind) {
     if (e.target.closest('[data-wrong-group]')) return true;
+    var subPick = e.target.closest('[data-wrong-subpick]');
+    if (subPick) {
+      toggleWrongSubgroupPicked(subPick.dataset.wrongSubpick || '', subPick.dataset.wrongSubgroup || '', subPick.dataset.wrongSublabel || '');
+      return true;
+    }
     var act = e.target.closest('[data-act]');
     if (act) {
       var a = act.dataset.act;
@@ -8872,6 +8992,26 @@ window.QUIZ = {
       '</span></div>';
   }
 
+  function wrongSubgroupLabel(q, groupBy) {
+    return groupBy === 'module' ? (String(q.module || '').trim() || '未分模块') : qTypeName(q);
+  }
+
+  function toggleWrongSubgroupPicked(folderId, groupBy, label) {
+    if (groupBy !== 'module' && groupBy !== 'type') return;
+    var ids = filteredWrongIds().filter(function (id) {
+      var q = Q_BY_ID.get(id);
+      return q && (wrongFolderIdOf(id) || '') === folderId && wrongSubgroupLabel(q, groupBy) === label;
+    });
+    if (!ids.length) return;
+    if (!state.picked) state.picked = new Set();
+    var allPicked = ids.every(function (id) { return state.picked.has(id); });
+    ids.forEach(function (id) {
+      if (allPicked) state.picked.delete(id);
+      else state.picked.add(id);
+    });
+    renderWrong();
+  }
+
   function wrongFolderGroupsHTML(ids, shown) {
     var custom = store.wrongFolders || [];
     var defs = [];
@@ -8887,6 +9027,7 @@ window.QUIZ = {
     return defs.map(function (g) {
       var collapsed = g.builtin ? !!store.settings.wrongUnfiledCollapsed : !!g.folder.collapsed;
       var groupBy = g.builtin ? (store.settings.wrongUnfiledGroupBy || '') : (g.folder.groupBy || '');
+      var gAll = ids.filter(function (id) { return (wrongFolderIdOf(id) || '') === g.id; });
       var gShown = shown.filter(function (id) { return (wrongFolderIdOf(id) || '') === g.id; });
       var body = '';
       if (!collapsed) {
@@ -8895,12 +9036,21 @@ window.QUIZ = {
             var groups = [], groupMap = {};
             gShown.forEach(function (id) {
               var q = Q_BY_ID.get(id);
-              var label = groupBy === 'module' ? (String(q.module || '').trim() || '未分模块') : qTypeName(q);
+              var label = wrongSubgroupLabel(q, groupBy);
               if (!groupMap[label]) { groupMap[label] = { label: label, ids: [] }; groups.push(groupMap[label]); }
               groupMap[label].ids.push(id);
             });
+            var allGroupMap = {};
+            gAll.forEach(function (id) {
+              var label = wrongSubgroupLabel(Q_BY_ID.get(id), groupBy);
+              if (!allGroupMap[label]) allGroupMap[label] = [];
+              allGroupMap[label].push(id);
+            });
             body = '<div class="folder-body">' + groups.map(function (sub) {
-              return '<div class="folder-subgroup"><div class="folder-subgroup-head"><b>' + esc(sub.label) + '</b><span>' + sub.ids.length + ' 题</span></div>' +
+              var groupIds = allGroupMap[sub.label] || sub.ids;
+              var allPicked = !!state.picked && groupIds.length > 0 && groupIds.every(function (id) { return state.picked.has(id); });
+              return '<div class="folder-subgroup"><div class="folder-subgroup-head"><b>' + esc(sub.label) + '</b><span>' + sub.ids.length + ' 题</span>' +
+                '<button type="button" class="subgroup-pick' + (allPicked ? ' on' : '') + '" data-wrong-subpick="' + esc(g.id) + '" data-wrong-subgroup="' + groupBy + '" data-wrong-sublabel="' + esc(sub.label) + '" aria-pressed="' + allPicked + '" title="只选中「' + esc(sub.label) + '」这一组的全部 ' + groupIds.length + ' 题">' + (allPicked ? '取消本类' : '本类全选') + ' · ' + groupIds.length + '</button></div>' +
                 '<div class="review-grid">' + sub.ids.map(wrongCardHTML).join('') + '</div></div>';
             }).join('') + '</div>';
           } else {
@@ -10723,7 +10873,10 @@ window.QUIZ = {
         if (form.type !== 'all') title += ' · ' + (form.type === 'single' ? '单选题' : form.type === 'multi' ? '多选题' : '判断题');
         if (form.module !== 'all') title += ' · ' + form.module;
         if (form.tags.size) title += ' · ' + Array.from(form.tags).join('、');
-        var opts = { mode: 'bank', ids: ids, title: title };
+        var opts = {
+          mode: 'bank', ids: ids, title: title,
+          bankId: bank.id, bankModule: form.module === 'all' ? '' : form.module
+        };
         if (store.settings.autoBankWrongFolder !== false) {
           var bankFolder = ensureBankWrongFolder(bank.id, bank.name);
           if (bankFolder) opts.wrongFolderId = bankFolder.id;
@@ -12638,8 +12791,18 @@ window.QUIZ = {
     applyQuestionScale();
   }
 
-  var APP_VERSION = 'v1.19.0';
+  var APP_VERSION = 'v1.20.0';
   var CHANGELOG = [
+    {
+      version: 'v1.20.0',
+      round: 23,
+      changes: [
+        '历史记录里的错题按模块或题型分组时，每组标题新增「本类全选 / 取消本类」：只选中该模块或该题型的全部错题（包括当前加载更多尚未显示的本组题），不会误选其他模块；其他已选分类保持不变',
+        '已划分模块的导入题库刷题时，答题卡新增「练习模块」选择：可随时切换到任一模块、只练该模块的题，或切回全部模块；切换前已答的进度会保留为暂停的练习记录，错题归入目录和旧缓存练习也会保留兼容',
+        '修复答题卡在题量较少时题号被纵向拉得很散的问题：手机抽屉中题号保持紧凑起始排列，不再把行高撑满整块答题卡',
+        '多端同步兼容模块切换后的 bankId / 当前模块上下文；扩充自动化回归至 44 项并补充分的模块切换、错题分组只全选本组和旧缓存会话回退测试，更新 README 与发布版本'
+      ]
+    },
     {
       version: 'v1.19.0',
       round: 22,
@@ -13436,6 +13599,9 @@ window.QUIZ = {
       renderPractice();
       saveLast();
       scrollToQuestion();
+    });
+    $('#paletteModuleSelect').addEventListener('change', function () {
+      switchPracticeModule(this.value);
     });
 
     $('#wrongActions').addEventListener('click', function (e) {
@@ -17238,7 +17404,7 @@ window.QUIZ = {
 })();
 
 </script>
-<script src="v118.js?v=1.19.0"></script>
-<script src="v118-ai.js?v=1.19.0"></script>
+<script src="v118.js?v=1.20.0"></script>
+<script src="v118-ai.js?v=1.20.0"></script>
 </body>
 </html>
