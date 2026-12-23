@@ -3349,7 +3349,7 @@ html[data-theme="dark"] #favBtn.active { color: #fbc84a; border-color: rgba(245,
   <section class="view view-home" id="view-home">
     <div class="hero">
       <div class="hero-main">
-<button type="button" class="hero-badge version-badge" id="versionBtn" title="查看版本更新日志"><span class="pulse-dot"></span> 2026 版 · 纯净分享版 <b id="appVersionLabel">v1.15.0</b><svg><use href="#i-chevron-down"></use></svg></button>
+        <button type="button" class="hero-badge version-badge" id="versionBtn" title="查看版本更新日志"><span class="pulse-dot"></span> 2026 版 · 纯净分享版 <b id="appVersionLabel">v1.16.0</b><svg><use href="#i-chevron-down"></use></svg></button>
         <h1>铁路货运<em>学习站</em></h1>
         <p class="hero-sub">按等级、专题、题型练习，支持随机抽题和模拟考试；也可以导入自己的 Word / Excel / PDF 题库。</p>
         <div class="hero-btns">
@@ -11767,8 +11767,20 @@ window.QUIZ = {
     applyQuestionScale();
   }
 
-  var APP_VERSION = 'v1.15.0';
+  var APP_VERSION = 'v1.16.0';
   var CHANGELOG = [
+    {
+      version: 'v1.16.0',
+      round: 16,
+      changes: [
+        '多端同步改为按条目自动合并：答题、错题、收藏、笔记、标签、练习历史和导入题库不再整库覆盖，首次同步也会合并两端已有记录',
+        '同步补齐删除传播与每日答题量按增量累加；修改后约 2 秒自动上传，切回页面、联网或每 60 秒自动核对，未完成的练习只在结束后同步',
+        '重写 AI 解析提示词：先独立作答再核对题库答案，无规章原文时正常给出简洁、紧扣题目的通用知识解析，不编造条款号，也不再重复免责声明或强凑“记忆诀窍”等板块',
+        'AI 解析界面隐藏空的规章依据与置信度板块；题库原始解析不再作为 AI 依据；未配置搜索 Key 时自动使用本地资料库；提示词升级后自动使用新版缓存',
+        '新增 AI 知识点模块划分：导入题库时可勾选为缺少模块的题目自动分类；在导入题库的练习设置中可一键划分、补全或重新划分，支持批量处理进度提示并按模块筛选',
+        '首页学习数据提示更新为“默认保存本机，可选私有 GitHub Gist 同步”；新增项目 README（功能、导入格式、AI 配置、多端同步与常见问题）'
+      ]
+    },
     {
       version: 'v1.15.0',
       round: 15,
