@@ -1735,6 +1735,49 @@ html[data-theme="dark"] .stem-mark { background: rgba(255, 205, 70, .34); color:
 .detail-answer { margin-top: 14px; padding: 10px 13px; border-radius: 9px; color: var(--green); background: var(--green-soft); font-size: 12px; font-weight: 600; }
 .detail-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 18px; }
 
+/* ---------- AI 后台任务提示 ---------- */
+.ai-task-dock {
+  position: fixed;
+  left: 22px;
+  bottom: 24px;
+  z-index: 85;
+  display: flex;
+  align-items: center;
+  gap: 11px;
+  max-width: min(380px, calc(100vw - 160px));
+  padding: 10px 15px;
+  border: 1px solid color-mix(in srgb, var(--brand) 28%, var(--line));
+  border-radius: 14px;
+  color: var(--ink);
+  background: var(--surface);
+  box-shadow: var(--shadow-lg);
+  text-align: left;
+  cursor: pointer;
+  transition: transform .16s ease, box-shadow .16s ease, opacity .16s ease;
+}
+.ai-task-dock[hidden] { display: none; }
+#syncOpen.sync-error { color: var(--red); }
+.ai-task-dock:hover { transform: translateY(-2px); box-shadow: 0 16px 34px rgba(8, 20, 44, .2); }
+.ai-task-dock-dot {
+  flex: none;
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: var(--brand);
+  box-shadow: 0 0 0 4px color-mix(in srgb, var(--brand) 16%, transparent);
+  animation: railAiPulse 1.4s ease-in-out infinite;
+}
+.ai-task-dock.is-error { border-color: color-mix(in srgb, var(--red) 40%, var(--line)); }
+.ai-task-dock.is-error .ai-task-dock-dot { background: var(--red); box-shadow: 0 0 0 4px color-mix(in srgb, var(--red) 15%, transparent); animation: none; }
+.ai-task-dock.is-done { border-color: color-mix(in srgb, var(--green) 40%, var(--line)); }
+.ai-task-dock.is-done .ai-task-dock-dot { background: var(--green); box-shadow: 0 0 0 4px color-mix(in srgb, var(--green) 15%, transparent); animation: none; }
+.ai-task-dock-text { min-width: 0; display: block; }
+.ai-task-dock-text strong { display: block; overflow: hidden; color: var(--ink); font-size: 12.5px; line-height: 1.35; text-overflow: ellipsis; white-space: nowrap; }
+.ai-task-dock-text small { display: block; margin-top: 2px; color: var(--muted); font-size: 10.5px; line-height: 1.4; }
+@media (max-width: 760px) {
+  .ai-task-dock { left: 12px; right: 12px; bottom: calc(68px + env(safe-area-inset-bottom)); max-width: none; }
+}
+
 /* ---------- Toast ---------- */
 .toast {
   position: fixed;
@@ -3343,13 +3386,18 @@ html[data-theme="dark"] #favBtn.active { color: #fbc84a; border-color: rgba(245,
   </header>
 </div>
 
+<button type="button" class="ai-task-dock" id="aiTaskDock" hidden aria-live="polite" aria-label="查看 AI 知识点划分后台任务">
+  <span class="ai-task-dock-dot" aria-hidden="true"></span>
+  <span class="ai-task-dock-text"><strong id="aiTaskDockTitle"></strong><small id="aiTaskDockSub"></small></span>
+</button>
+
 <main id="main">
 
   <!-- ================= 首页 ================= -->
   <section class="view view-home" id="view-home">
     <div class="hero">
       <div class="hero-main">
-        <button type="button" class="hero-badge version-badge" id="versionBtn" title="查看版本更新日志"><span class="pulse-dot"></span> 2026 版 · 纯净分享版 <b id="appVersionLabel">v1.16.1</b><svg><use href="#i-chevron-down"></use></svg></button>
+        <button type="button" class="hero-badge version-badge" id="versionBtn" title="查看版本更新日志"><span class="pulse-dot"></span> 2026 版 · 纯净分享版 <b id="appVersionLabel">v1.17.0</b><svg><use href="#i-chevron-down"></use></svg></button>
         <h1>铁路货运<em>学习站</em></h1>
         <p class="hero-sub">按等级、专题、题型练习，支持随机抽题和模拟考试；也可以导入自己的 Word / Excel / PDF 题库。</p>
         <div class="hero-btns">
@@ -5010,8 +5058,10 @@ window.QUIZ = {
   var SYNC_FILE_GZ = 'rail-study.json.gz.b64';
   var SYNC_FILE_RAW = 'rail-study.json';
   var syncBusy = false;
+  var syncQueued = false;
   var syncTimer = null;
   var syncLastError = '';
+  var syncNotifiedError = '';
   var syncLastAt = 0;
   var syncApplying = false;
 
@@ -5620,9 +5670,12 @@ window.QUIZ = {
   async function syncApplyStore(nextStore, aiData) {
     syncApplying = true;
     try {
+      var keepPractice = !!(state.practice && !state.practice.finished);
       store = normalizeStore(nextStore);
-      state.practice = null;
-      state.picked = new Set();
+      if (!keepPractice) {
+        state.practice = null;
+        state.picked = new Set();
+      }
       registerImportedQuestions();
       saveStore();
       if (window.RailAI && typeof window.RailAI.applySyncData === 'function' && aiData && (aiData.settings || Array.isArray(aiData.docs))) {
@@ -5635,7 +5688,7 @@ window.QUIZ = {
       updateNavBadges();
       refreshViewAfterSync();
       var openBankModal = document.querySelector('#modalRoot .modal[data-import-bank-id]');
-      if (openBankModal && openBankModal.dataset.importBankId && openBankModal.dataset.aiClassifyBusy !== '1' && typeof openImportedBankPractice === 'function') {
+      if (openBankModal && openBankModal.dataset.importBankId && typeof openImportedBankPractice === 'function') {
         var openBankId = openBankModal.dataset.importBankId;
         var stillThere = (store.imports || []).some(function (b) { return b && b.id === openBankId; });
         if (stillThere) {
@@ -5674,24 +5727,21 @@ window.QUIZ = {
       if (!silent) toast('请先填写 Token 和同步码', 'bad');
       return false;
     }
-    if (state.practice && !state.practice.finished) {
-      if (!silent) toast('请先完成或退出当前练习，再进行云端同步', 'bad');
-      return false;
-    }
-    if (syncBusy) return false;
+    if (syncBusy) { syncQueued = true; return false; }
     syncBusy = true;
     try {
       var remote = null;
       try { remote = await syncReadRemote(); } catch (err) {
         if (!/没有数据文件/.test(String(err && err.message))) throw err;
       }
-      if (state.practice && !state.practice.finished) return false;
       var localAi = await syncCollectAi();
-      if (state.practice && !state.practice.finished) return false;
       var localStore = store;
+      var activePractice = !!(state.practice && !state.practice.finished);
       var base = syncLoadBase();
       var remoteStore = remote ? normalizeStore(remote.store) : null;
       var merged = remoteStore ? syncMergeStores(localStore, remoteStore, base) : normalizeStore(syncClone(localStore));
+      // 正在进行的本轮练习只由本机当前页面推进；同步合并后仍保留本机练习进度，不打断答题。
+      if (activePractice) merged.last = syncClone(localStore.last);
       var remoteHasAi = !!(remote && (remote.aiSettings || Array.isArray(remote.aiDocs)));
       var remoteAi = remoteHasAi ? { settings: remote.aiSettings, docs: remote.aiDocs, savedAt: Number(remote.aiSavedAt) || Number(remote.savedAt) || 0 } : null;
       var localAiStamp = Number(localAi && localAi.savedAt) || 0;
@@ -5730,6 +5780,7 @@ window.QUIZ = {
       }
       syncLastAt = Date.now();
       syncLastError = '';
+      syncNotifiedError = '';
       syncUpdateUI();
       if (!silent) toast(needsPublish ? '已合并本机与云端并同步（学习记录、AI 设置与规章）' : '同步完成，本机与云端一致');
       return true;
@@ -5737,9 +5788,14 @@ window.QUIZ = {
       syncLastError = (err && err.message) || String(err);
       syncUpdateUI();
       if (!silent) toast('同步失败：' + syncLastError, 'bad');
+      else if (syncLastError && syncLastError !== syncNotifiedError) {
+        syncNotifiedError = syncLastError;
+        toast('云端同步失败：' + syncLastError + '（本机数据已保存，稍后会自动重试）', 'bad');
+      }
       return false;
     } finally {
       syncBusy = false;
+      if (syncQueued) { syncQueued = false; syncRequestSoon(30); }
     }
   }
 
@@ -5783,6 +5839,7 @@ window.QUIZ = {
       return false;
     } finally {
       syncBusy = false;
+      if (syncQueued) { syncQueued = false; syncRequestSoon(30); }
     }
   }
 
@@ -5794,7 +5851,7 @@ window.QUIZ = {
     window.addEventListener('online', poke);
     window.addEventListener('focus', poke);
     window.addEventListener('pagehide', function () { if (syncTimer) { clearTimeout(syncTimer); syncTimer = null; } poke(); });
-    setInterval(function () { if (document.visibilityState === 'visible') poke(); }, 60000);
+    setInterval(function () { if (document.visibilityState === 'visible') poke(); }, 20000);
   }
 
   function syncConfigChanged() {
@@ -5810,12 +5867,22 @@ window.QUIZ = {
     var gistInput = document.getElementById('syncGistInput');
     if (tokenInput && !tokenInput.value) tokenInput.value = syncToken();
     if (gistInput && !gistInput.value) gistInput.value = syncGist();
+    var openBtn = document.getElementById('syncOpen');
+    if (openBtn) {
+      var tip = '数据备份';
+      if (syncLastError) tip = '数据备份 · 云端同步失败：' + syncLastError;
+      else if (syncLastAt) tip = '数据备份 · 上次同步 ' + syncTime(syncLastAt);
+      openBtn.title = tip;
+      openBtn.setAttribute('aria-label', tip);
+      openBtn.classList.toggle('sync-error', !!syncLastError);
+    }
     if (!el) return;
     var text;
     if (!syncToken()) text = '未配置：填入 GitHub Token（只需 gist 权限）';
     else if (!syncGist()) text = 'Token 已填，还没有云端副本：点「创建云端副本」，或填入已有的同步码';
     else text = '已连接 · 同步码 ' + syncGist().slice(0, 8) + '…' +
-      (syncLastAt ? ' · 上次同步 ' + syncTime(syncLastAt) : '');
+      (syncLastAt ? ' · 上次同步 ' + syncTime(syncLastAt) : '') +
+      (syncBusy ? ' · 同步中…' : '');
     if (syncLastError) text += ' · 错误：' + syncLastError;
     el.textContent = text;
   }
@@ -9872,6 +9939,254 @@ window.QUIZ = {
     };
   }
 
+  /* ---------------- AI 知识点划分：可离开界面的后台任务 ---------------- */
+  var AI_MODULE_JOBS_KEY = 'rail_ai_module_jobs_v1';
+  var AI_MODULE_JOBS_MAX_AGE = 3 * 24 * 60 * 60 * 1000;
+  var aiModuleJobs = {};
+  var aiModuleJobListeners = new Set();
+  var aiModuleDockTimer = null;
+
+  function aiModuleJobsPersist() {
+    try {
+      var out = {};
+      Object.keys(aiModuleJobs).forEach(function (k) {
+        var j = aiModuleJobs[k];
+        if (!j || !j.bankId) return;
+        out[k] = {
+          bankId: j.bankId, bankName: j.bankName || '', status: j.status,
+          done: Number(j.done) || 0, total: Number(j.total) || 0,
+          startedAt: j.startedAt || 0, updatedAt: j.updatedAt || 0, finishedAt: j.finishedAt || 0,
+          error: j.error || '', mode: j.mode || 'missing', syncNote: j.syncNote || '',
+          acknowledged: !!j.acknowledged
+        };
+      });
+      localStorage.setItem(AI_MODULE_JOBS_KEY, JSON.stringify(out));
+    } catch (e) {}
+  }
+
+  function aiModuleJobsRestore() {
+    try {
+      var raw = JSON.parse(localStorage.getItem(AI_MODULE_JOBS_KEY) || '{}') || {};
+      var now = Date.now();
+      Object.keys(raw).forEach(function (k) {
+        var j = raw[k];
+        if (!j || !j.bankId) return;
+        var wasRunning = j.status === 'running';
+        if (!wasRunning && j.finishedAt && now - Number(j.finishedAt) > AI_MODULE_JOBS_MAX_AGE) return;
+        var job = {
+          bankId: j.bankId, bankName: j.bankName || '', status: j.status === 'done' ? 'done' : 'error',
+          done: Number(j.done) || 0, total: Number(j.total) || 0,
+          startedAt: Number(j.startedAt) || 0, updatedAt: Number(j.updatedAt) || 0, finishedAt: Number(j.finishedAt) || 0,
+          error: String(j.error || ''), mode: j.mode || 'missing', syncNote: String(j.syncNote || ''),
+          acknowledged: !!j.acknowledged
+        };
+        if (j.status !== 'done' && !wasRunning) job.status = 'error';
+        if (wasRunning) {
+          job.status = 'error';
+          job.interrupted = true;
+          job.error = '上次 AI 划分在页面刷新或关闭时中断，已完成 ' + job.done + ' / ' + job.total + ' 题；已完成的部分已保存，可以再次点击按钮补全。';
+          job.finishedAt = now;
+          job.acknowledged = false;
+          job.syncNote = '';
+        }
+        // 页面重开后，已完成提示不必再弹后台条；最近一次的错误提示仍然保留。
+        if (job.status === 'done') { job.acknowledged = true; job.syncNote = '结果已保存到本机。'; }
+        if (job.status === 'error' && !wasRunning && now - job.finishedAt > AI_MODULE_JOBS_MAX_AGE) return;
+        aiModuleJobs[job.bankId] = job;
+      });
+    } catch (e) {}
+  }
+
+  function aiModuleJobSummary(job) {
+    if (!job) return '';
+    if (job.status === 'running') {
+      return 'AI 正在后台' + (job.mode === 'all' ? '重新划分' : '补全') + '知识点模块：已完成 ' + job.done + ' / ' + job.total +
+        ' 题。可以关闭本窗口去刷题或做别的事，AI 会继续进行，结果会自动保存并同步。';
+    }
+    if (job.status === 'done') {
+      return 'AI 已完成本次划分（' + job.done + ' / ' + job.total + ' 题），结果已保存。' + (job.syncNote ? ' ' + job.syncNote + '。' : '');
+    }
+    return 'AI 划分未完成' + (job.total ? '（已完成 ' + job.done + ' / ' + job.total + ' 题，已完成的部分已保存）' : '') +
+      '：' + (job.error || '请稍后重试') + ' 可以再次点击按钮继续补全或重试。';
+  }
+
+  function aiModuleNotify(job) {
+    Array.from(aiModuleJobListeners).forEach(function (fn) {
+      try { fn(job); } catch (e) {}
+    });
+    aiModuleUpdateDock();
+  }
+
+  function aiModuleUpdateDock() {
+    var dock = document.getElementById('aiTaskDock');
+    if (!dock) return;
+    if (aiModuleDockTimer) { clearTimeout(aiModuleDockTimer); aiModuleDockTimer = null; }
+    var jobs = Object.keys(aiModuleJobs).map(function (k) { return aiModuleJobs[k]; }).filter(Boolean);
+    var running = jobs.filter(function (j) { return j.status === 'running'; });
+    var newestFirst = function (a, b) { return (Number(b.finishedAt) || Number(b.updatedAt) || 0) - (Number(a.finishedAt) || Number(a.updatedAt) || 0); };
+    var kind = '', job = null, title = '', sub = '';
+    if (running.length) {
+      var d = 0, t = 0;
+      running.forEach(function (j) { d += Number(j.done) || 0; t += Number(j.total) || 0; });
+      job = running[0];
+      kind = 'running';
+      title = 'AI 正在后台划分知识点模块 ' + d + ' / ' + t;
+      sub = (running.length > 1 ? ('共 ' + running.length + ' 个题库 · ') : (job.bankName ? job.bankName + ' · ' : '')) + '点击查看进度';
+    } else {
+      var errs = jobs.filter(function (j) { return j.status === 'error' && !j.acknowledged; }).sort(newestFirst);
+      var dones = jobs.filter(function (j) { return j.status === 'done' && !j.acknowledged && j.finishedAt; }).sort(newestFirst);
+      if (errs.length) {
+        job = errs[0];
+        kind = 'error';
+        title = 'AI 知识点划分未完成 ' + (Number(job.done) || 0) + ' / ' + (Number(job.total) || 0);
+        sub = '已完成的部分已保存 · 点击查看原因并重试';
+      } else if (dones.length && Date.now() - dones[0].finishedAt < 15000) {
+        job = dones[0];
+        kind = 'done';
+        title = 'AI 知识点模块划分完成';
+        sub = (job.syncNote || '结果已保存到本机。') + ' · 点击查看题库';
+      }
+    }
+    if (!kind) { dock.hidden = true; return; }
+    dock.hidden = false;
+    dock.className = 'ai-task-dock' + (kind === 'error' ? ' is-error' : kind === 'done' ? ' is-done' : '');
+    dock.dataset.kind = kind;
+    dock.dataset.bankId = job.bankId;
+    document.getElementById('aiTaskDockTitle').textContent = title;
+    document.getElementById('aiTaskDockSub').textContent = sub;
+    if (kind === 'done') aiModuleDockTimer = setTimeout(aiModuleUpdateDock, 15000);
+  }
+
+  function aiModuleApplyAssignments(job, batchMap) {
+    var bank = (store.imports || []).filter(function (b) { return b && b.id === job.bankId; })[0];
+    if (!bank) throw new Error('这个题库已被删除，AI 划分已停止。');
+    var now = Date.now();
+    var n = 0;
+    (bank.questions || []).forEach(function (q) {
+      var nm = batchMap && batchMap[q.id];
+      if (!nm) return;
+      q.module = String(nm).trim();
+      q.moduleUpdatedAt = now;
+      n++;
+    });
+    if (n) {
+      bank.updatedAt = now;
+      registerImportedQuestions();
+      saveStore();
+    }
+    return n;
+  }
+
+  async function aiModuleSyncAfterDone(job) {
+    if (aiModuleJobs[job.bankId] !== job) return;
+    if (!syncConfigured()) {
+      job.syncNote = '结果已保存到本机（未开启云端同步）';
+      aiModuleJobsPersist();
+      aiModuleNotify(job);
+      return;
+    }
+    job.syncNote = '正在同步到云端…';
+    aiModuleJobsPersist();
+    aiModuleNotify(job);
+    if (syncTimer) { clearTimeout(syncTimer); syncTimer = null; }
+    var ok = await syncNow(true);
+    if (aiModuleJobs[job.bankId] !== job) return;
+    if (ok) job.syncNote = '已同步到云端';
+    else job.syncNote = syncLastError ? ('云端同步未完成：' + syncLastError + '（会自动重试）') : '云端同步已排队，稍后自动继续';
+    aiModuleJobsPersist();
+    aiModuleNotify(job);
+    if (!ok && syncConfigured() && syncLastError) syncRequestSoon(15000);
+  }
+
+  async function aiModuleRunJob(job, existing) {
+    var bankId = job.bankId;
+    var liveBank = (store.imports || []).filter(function (b) { return b && b.id === bankId; })[0];
+    if (!liveBank) {
+      job.status = 'error'; job.error = '这个题库已被删除，AI 划分已停止。'; job.finishedAt = job.updatedAt = Date.now(); job.acknowledged = false;
+      aiModuleJobsPersist(); aiModuleNotify(job);
+      return;
+    }
+    var targets = (liveBank.questions || []).filter(function (q) {
+      return Q_BY_ID.has(q.id) && (job.mode === 'all' || !String(q.module || '').trim());
+    });
+    job.total = targets.length;
+    if (!targets.length) {
+      job.status = 'done'; job.done = 0; job.finishedAt = job.updatedAt = Date.now(); job.syncNote = '没有需要划分的题目';
+      aiModuleJobsPersist(); aiModuleNotify(job);
+      return;
+    }
+    var items = targets.map(function (q) { return { id: q.id, stem: q.stem, opts: q.opts }; });
+    try {
+      if (!window.RailAI || typeof window.RailAI.classifyModules !== 'function') {
+        throw new Error('AI 功能暂不可用，请刷新页面后重试。');
+      }
+      await window.RailAI.classifyModules(items, {
+        existing: existing || [],
+        onBatch: function (batchMap, done, total) {
+          if (aiModuleJobs[bankId] !== job) return;
+          aiModuleApplyAssignments(job, batchMap);
+          job.done = Math.max(Number(job.done) || 0, Number(done) || 0);
+          job.total = Number(total) || job.total;
+          job.updatedAt = Date.now();
+          aiModuleJobsPersist();
+          aiModuleNotify(job);
+        }
+      });
+      if (aiModuleJobs[bankId] !== job) return;
+      job.done = job.total;
+      job.status = 'done';
+      job.error = '';
+      job.finishedAt = job.updatedAt = Date.now();
+      job.acknowledged = false;
+      job.syncNote = '';
+      aiModuleJobsPersist();
+      aiModuleNotify(job);
+      toast('AI 已划分 ' + job.total + ' 道题的知识点模块，已保存到本机');
+      aiModuleSyncAfterDone(job);
+    } catch (err) {
+      if (aiModuleJobs[bankId] !== job) return;
+      job.status = 'error';
+      job.error = (err && err.message) ? err.message : '请稍后重试';
+      job.finishedAt = job.updatedAt = Date.now();
+      job.acknowledged = false;
+      job.syncNote = '';
+      aiModuleJobsPersist();
+      aiModuleNotify(job);
+      if (job.done > 0) toast('AI 划分中断，已完成 ' + job.done + ' 道题并保存；可重新打开题库继续补全', 'bad');
+      else toast('AI 划分失败：' + job.error, 'bad');
+    }
+  }
+
+  function aiModuleCreateJob(bankId, bankName, mode) {
+    var job = {
+      bankId: bankId, bankName: bankName || '', status: 'running', mode: mode,
+      done: 0, total: 0, startedAt: Date.now(), updatedAt: Date.now(), finishedAt: 0,
+      error: '', syncNote: '', acknowledged: false
+    };
+    aiModuleJobs[bankId] = job;
+    aiModuleJobsPersist();
+    return job;
+  }
+
+  (function () {
+    var dock = document.getElementById('aiTaskDock');
+    if (!dock) return;
+    dock.addEventListener('click', function () {
+      var bankId = dock.dataset.bankId;
+      var job = bankId ? aiModuleJobs[bankId] : null;
+      if (!job) return;
+      if (job.status !== 'running' && !job.acknowledged) {
+        job.acknowledged = true;
+        aiModuleJobsPersist();
+        aiModuleUpdateDock();
+      }
+      openImportedBankPractice(job.bankId);
+    });
+  })();
+
+  aiModuleJobsRestore();
+  aiModuleUpdateDock();
+
   function openImportedBankPractice(id) {
     var bank = (store.imports || []).find(function (b) { return b.id === id; });
     if (!bank) return;
@@ -9910,19 +10225,7 @@ window.QUIZ = {
       '<div class="modal-head"><div><h2>练习导入题库</h2><p>' + esc(bank.name) + ' · 共 ' + all.length + ' 题</p></div>' +
         '<button type="button" class="modal-close" data-close aria-label="关闭"><svg><use href="#i-x"></use></svg></button></div>' +
       '<div class="import-practice-form">' +
-        '<div class="builder-section"><div class="builder-section-head"><h3>知识点模块</h3><span>' +
-          (modules.length ? '可选刷这个题库的某一个模块' : '还没有知识点模块，可用 AI 自动划分') + '</span></div>' +
-          (modules.length ?
-            '<div class="builder-pool" id="impPracticeModule">' +
-              '<button type="button" class="tag-choice on" data-imp-module="all">全部 ' + all.length + '</button>' +
-              modules.map(function (m) {
-                return '<button type="button" class="tag-choice" data-imp-module="' + esc(m) + '">' + esc(m) + ' <small>' + moduleCounts[m] + '</small></button>';
-              }).join('') +
-            '</div>' : '') +
-          '<div class="import-practice-note" style="margin-top:8px">让 AI 按题目内容自动归类，之后就能按知识点模块专项刷题。也可以在导入题库时顺带划分。</div>' +
-          '<button type="button" class="btn btn-soft btn-sm" id="impPracticeAiClassify" style="margin-top:8px">' + aiModuleLabel + '</button>' +
-          '<div class="import-status" id="impPracticeAiStatus" style="display:none;margin-top:8px"></div>' +
-        '</div>' +
+        '<div id="impPracticeModuleArea"></div>' +
         '<div class="builder-section"><div class="builder-section-head"><h3>题目顺序</h3><span>按题号或随机抽题</span></div>' +
           '<div class="segmented" id="impPracticeOrder">' +
             '<button type="button" data-imp-order="seq" class="active">顺序</button>' +
@@ -9960,9 +10263,45 @@ window.QUIZ = {
     modal.dataset.importBankId = id;
     var countRange = $('#impPracticeCount');
     var startBtn = $('#impPracticeStart');
-    var aiModuleBtn = $('#impPracticeAiClassify');
-    var aiModuleStatus = $('#impPracticeAiStatus');
-    var aiModuleBusy = false;
+
+    function moduleAreaHtml() {
+      var mCounts = {};
+      var missing = 0;
+      all.forEach(function (q) {
+        var m = String(q.module || '').trim();
+        if (m) mCounts[m] = (mCounts[m] || 0) + 1; else missing++;
+      });
+      var mods = Object.keys(mCounts).sort(function (a, b) { return mCounts[b] - mCounts[a]; });
+      var job = aiModuleJobs[id] || null;
+      var busy = !!(job && job.status === 'running');
+      var label;
+      if (busy) label = 'AI 正在后台划分…';
+      else if (!mods.length) label = '用 AI 划分知识点模块';
+      else if (missing > 0) label = '用 AI 补全知识点模块（缺 ' + missing + ' 题）';
+      else label = '用 AI 重新划分知识点模块';
+      var listHtml = mods.length ? '<div class="builder-pool" id="impPracticeModule">' +
+        '<button type="button" class="tag-choice' + (form.module === 'all' ? ' on' : '') + '" data-imp-module="all">全部 ' + all.length + '</button>' +
+        mods.map(function (m) {
+          return '<button type="button" class="tag-choice' + (form.module === m ? ' on' : '') + '" data-imp-module="' + esc(m) + '">' + esc(m) + ' <small>' + mCounts[m] + '</small></button>';
+        }).join('') + '</div>' : '';
+      var statusHtml = job ? '<div class="import-status' + (job.status === 'error' ? ' bad' : '') + '" id="impPracticeAiStatus" style="display:block;margin-top:8px">' + esc(aiModuleJobSummary(job)) + '</div>' : '';
+      return '<div class="builder-section"><div class="builder-section-head"><h3>知识点模块</h3><span>' +
+          (mods.length ? '可选刷这个题库的某一个模块' : '还没有知识点模块，可用 AI 自动划分') + '</span></div>' +
+          listHtml +
+          '<div class="import-practice-note" style="margin-top:8px">让 AI 按题目内容自动归类，之后就能按知识点模块专项刷题。也可以离开本页面去刷题，AI 会在后台继续，完成后自动保存并同步。</div>' +
+          '<button type="button" class="btn btn-soft btn-sm" id="impPracticeAiClassify" style="margin-top:8px"' + (busy ? ' disabled' : '') + '>' + label + '</button>' +
+          statusHtml +
+        '</div>';
+    }
+
+    function renderModuleArea() {
+      var area = $('#impPracticeModuleArea', modal);
+      if (!area) return;
+      var mods = {};
+      all.forEach(function (q) { var m = String(q.module || '').trim(); if (m) mods[m] = 1; });
+      if (form.module !== 'all' && !mods[form.module]) form.module = 'all';
+      area.innerHTML = moduleAreaHtml();
+    }
 
     function matchedQuestions() {
       return all.filter(function (q) {
@@ -9987,8 +10326,7 @@ window.QUIZ = {
       var matched = matchedQuestions();
       var available = matched.length;
       $('#impPracticeAvailable').textContent = '可练 ' + available + ' 题';
-      startBtn.disabled = available === 0 || aiModuleBusy;
-      if (aiModuleBtn) aiModuleBtn.disabled = aiModuleBusy;
+      startBtn.disabled = available === 0;
       var desired = Math.max(1, Number(form.count) || 1);
       var selectedCount = available ? Math.min(desired, available) : 0;
       if (countRange) {
@@ -10015,73 +10353,36 @@ window.QUIZ = {
       $$('[data-imp-tag]', modal).forEach(function (b) { b.classList.toggle('on', form.tags.has(b.dataset.impTag)); });
     }
 
-    async function startAiClassify() {
-      if (aiModuleBusy) return;
-      var missing = all.filter(function (q) { return !String(q.module || '').trim(); });
-      var reclassifyAll = missing.length === 0;
-      var targets = reclassifyAll ? all : missing;
-      if (!window.RailAI || typeof window.RailAI.classifyModules !== 'function') {
-        aiModuleStatus.style.display = 'block';
-        aiModuleStatus.className = 'import-status bad';
-        aiModuleStatus.textContent = 'AI 功能暂不可用，请刷新页面后重试。';
+    function startAiClassify() {
+      var liveBank = (store.imports || []).filter(function (b) { return b && b.id === id; })[0];
+      if (!liveBank) { toast('这个题库已不存在', 'bad'); return; }
+      var runningJob = aiModuleJobs[id];
+      if (runningJob && runningJob.status === 'running') {
+        toast('这个题库的 AI 划分正在后台进行，可以先去做别的');
         return;
       }
-      if (reclassifyAll && !window.confirm('用 AI 重新划分知识点模块？\n\nAI 会根据题目内容重新分组，覆盖这个题库现有的 ' + all.length + ' 道题的知识点模块（题目、解析和练习记录不变）。')) return;
+      var liveAll = (liveBank.questions || []).filter(function (q) { return Q_BY_ID.has(q.id); });
+      if (!liveAll.length) { toast('这个题库中没有可用题目', 'bad'); return; }
+      var missing = liveAll.filter(function (q) { return !String(q.module || '').trim(); });
+      var reclassifyAll = missing.length === 0;
+      if (!window.RailAI || typeof window.RailAI.classifyModules !== 'function') {
+        toast('AI 功能暂不可用，请刷新页面后重试。', 'bad');
+        return;
+      }
+      if (reclassifyAll && !window.confirm('用 AI 重新划分知识点模块？\n\nAI 会根据题目内容重新分组，覆盖这个题库现有的 ' + liveAll.length + ' 道题的知识点模块（题目、解析和练习记录不变）。')) return;
       var existing = [];
       if (!reclassifyAll) {
-        all.forEach(function (q) {
+        liveAll.forEach(function (q) {
           var m = String(q.module || '').trim();
           if (m && existing.indexOf(m) === -1) existing.push(m);
         });
       }
-      aiModuleBusy = true;
-      modal.dataset.aiClassifyBusy = '1';
-      refresh();
-      aiModuleStatus.style.display = 'block';
-      aiModuleStatus.className = 'import-status';
-      aiModuleStatus.textContent = reclassifyAll ? 'AI 正在重新划分全部 ' + all.length + ' 题的知识点模块…' : 'AI 正在为 ' + targets.length + ' 道缺模块的题划分…';
-      var items = targets.map(function (q, i) { return { id: 'q' + (i + 1), stem: q.stem, opts: q.opts }; });
-      try {
-        var map = await window.RailAI.classifyModules(items, {
-          existing: existing,
-          onProgress: function (done, total) {
-            if (!document.body.contains(modal)) return;
-            aiModuleStatus.textContent = (reclassifyAll ? 'AI 正在重新划分知识点模块… ' : 'AI 正在补全知识点模块… ') + done + ' / ' + total;
-          }
-        });
-        if (!document.body.contains(modal)) return;
-        var liveBank = (store.imports || []).filter(function (b) { return b && b.id === id; })[0];
-        if (!liveBank) {
-          aiModuleBusy = false;
-          modal.dataset.aiClassifyBusy = '';
-          refresh();
-          aiModuleStatus.style.display = 'block';
-          aiModuleStatus.className = 'import-status bad';
-          aiModuleStatus.textContent = '这个题库已不存在，AI 划分结果没有保存。';
-          return;
-        }
-        var now = Date.now();
-        targets.forEach(function (q, i) {
-          var m = map['q' + (i + 1)];
-          if (!m) return;
-          var liveQ = (liveBank.questions || []).filter(function (x) { return x && x.id === q.id; })[0];
-          if (liveQ) { liveQ.module = m; liveQ.moduleUpdatedAt = now; }
-        });
-        liveBank.updatedAt = now;
-        registerImportedQuestions();
-        saveStore();
-        toast('已用 AI 划分 ' + targets.length + ' 道题的知识点模块');
-        closeModal();
-        openImportedBankPractice(id);
-      } catch (err) {
-        if (!document.body.contains(modal)) return;
-        aiModuleBusy = false;
-        modal.dataset.aiClassifyBusy = '';
-        refresh();
-        aiModuleStatus.style.display = 'block';
-        aiModuleStatus.className = 'import-status bad';
-        aiModuleStatus.textContent = 'AI 划分失败：' + (err && err.message ? err.message : '请稍后重试');
-      }
+      var job = aiModuleCreateJob(id, liveBank.name, reclassifyAll ? 'all' : 'missing');
+      job.total = reclassifyAll ? liveAll.length : missing.length;
+      aiModuleJobsPersist();
+      aiModuleNotify(job);
+      aiModuleRunJob(job, existing);
+      toast('已开始后台划分知识点模块，可以关闭窗口去刷题或做别的事');
     }
 
     modal.addEventListener('click', function (e) {
@@ -10130,6 +10431,20 @@ window.QUIZ = {
       rememberPracticeCount(form.count);
       refresh();
     });
+    var aiJobListener = function (job) {
+      if (!job || job.bankId !== id) return;
+      if (!document.body.contains(modal)) { aiModuleJobListeners.delete(aiJobListener); return; }
+      renderModuleArea();
+      refresh();
+    };
+    aiModuleJobListeners.add(aiJobListener);
+    var openJob = aiModuleJobs[id];
+    if (openJob && openJob.status !== 'running' && !openJob.acknowledged) {
+      openJob.acknowledged = true;
+      aiModuleJobsPersist();
+      aiModuleUpdateDock();
+    }
+    renderModuleArea();
     refresh();
   }
 
@@ -10412,7 +10727,7 @@ window.QUIZ = {
       '<div class="import-name-row"><label>题库名称</label><input type="text" class="sync-input" id="importName" maxlength="40" placeholder="导入后自动使用文件名"></div>' +
       '<label style="display:flex;align-items:flex-start;gap:8px;margin:10px 0 2px;font-size:13px;line-height:1.55;cursor:pointer">' +
         '<input type="checkbox" id="importAiModules" style="margin-top:4px;flex:none">' +
-        '<span><b>用 AI 为缺少模块的题目划分知识点模块</b><br><span style="opacity:.7">可选。导入前自动归类，之后可按知识点模块专项练习；需要先在 AI 刷题面板中配置接口。</span></span>' +
+        '<span><b>用 AI 为缺少模块的题目划分知识点模块</b><br><span style="opacity:.7">可选。导入后会在后台自动归类，不需要留在弹窗里等待，可以先去做别的；需要先在 AI 刷题面板中配置接口。</span></span>' +
       '</label>' +
       '<div class="import-status" id="importStatus">等待选择文件…</div>' +
       '<div class="import-preview" id="importPreview"></div>' +
@@ -10496,39 +10811,7 @@ window.QUIZ = {
     saveBtn.addEventListener('click', async function () {
       if (busy || !pending || !pending.questions.length) return;
       var current = pending;
-      if (aiCheck && aiCheck.checked) {
-        var needAi = current.questions.filter(function (q) { return !String(q.module || '').trim(); });
-        if (needAi.length) {
-          if (!window.RailAI || typeof window.RailAI.classifyModules !== 'function') {
-            setStatus('AI 功能暂不可用，请刷新页面后重试。', 'bad');
-            return;
-          }
-          busy = true;
-          saveBtn.disabled = true;
-          parseTextBtn.disabled = true;
-          setStatus('AI 正在为 ' + needAi.length + ' 道题划分知识点模块…');
-          try {
-            var map = await window.RailAI.classifyModules(needAi.map(function (q, i) {
-              return { id: 'q' + (i + 1), stem: q.stem, opts: q.opts };
-            }), {
-              onProgress: function (done, total) {
-                if (pending === current && document.body.contains(modal)) setStatus('AI 正在划分知识点模块… ' + done + ' / ' + total);
-              }
-            });
-            if (pending !== current || !document.body.contains(modal)) { busy = false; return; }
-            needAi.forEach(function (q, i) { var m = map['q' + (i + 1)]; if (m) q.module = m; });
-            busy = false;
-            showPending(current);
-          } catch (err) {
-            if (!document.body.contains(modal)) return;
-            busy = false;
-            saveBtn.disabled = false;
-            parseTextBtn.disabled = false;
-            setStatus('AI 划分失败：' + (err && err.message ? err.message : '请稍后重试') + '。可重试，或取消勾选后直接导入。', 'bad');
-            return;
-          }
-        }
-      }
+      var wantAi = !!(aiCheck && aiCheck.checked);
       if (pending !== current || !document.body.contains(modal)) return;
       var name = cleanField(nameInput.value, 40) || '导入题库';
       var bankId = 'imp-' + Date.now().toString(36) + '-' + Math.random().toString(36).slice(2, 6);
@@ -10563,7 +10846,24 @@ window.QUIZ = {
         state.banksTab = 'imports';
         showView('banks');
       }
-      toast('已导入「' + name + '」，共 ' + questions.length + ' 题');
+      var aiMissing = wantAi ? questions.filter(function (q) { return !String(q.module || '').trim(); }) : [];
+      var aiStarted = false;
+      if (aiMissing.length && window.RailAI && typeof window.RailAI.classifyModules === 'function') {
+        var existingModules = [];
+        questions.forEach(function (q) {
+          var oldModule = String(q.module || '').trim();
+          if (oldModule && existingModules.indexOf(oldModule) === -1) existingModules.push(oldModule);
+        });
+        var job = aiModuleCreateJob(bankId, name, 'missing');
+        job.total = aiMissing.length;
+        aiModuleJobsPersist();
+        aiModuleNotify(job);
+        aiModuleRunJob(job, existingModules);
+        aiStarted = true;
+      }
+      if (aiStarted) toast('已导入「' + name + '」，共 ' + questions.length + ' 题；AI 正在后台划分知识点模块，可以先去做别的');
+      else if (aiMissing.length) toast('已导入「' + name + '」，共 ' + questions.length + ' 题；AI 功能暂不可用，稍后可到题库里重试划分');
+      else toast('已导入「' + name + '」，共 ' + questions.length + ' 题');
     });
     updateNavBadges();
   }
@@ -12011,8 +12311,19 @@ window.QUIZ = {
     applyQuestionScale();
   }
 
-  var APP_VERSION = 'v1.16.1';
+  var APP_VERSION = 'v1.17.0';
   var CHANGELOG = [
+    {
+      version: 'v1.17.0',
+      round: 18,
+      changes: [
+        '多端同步不再被“正在做题”挡住：未完成练习的答案、题号、选项和开始时间只合并在本机，不打断做题；题库、AI 划分的模块、错题、收藏、笔记、标签等其他数据在答题过程中也会自动同步',
+        '手机端修复：电脑上 AI 划分知识点后，即使手机正在做导入题库的题，也会在后台收到新模块，练习进度不被覆盖；关闭页面时未完成练习也会同步',
+        'AI 划分知识点改为后台任务：在导入题库练习设置里点击划分后，可以关闭弹窗、返回首页或去做题，页面右下角显示进度，完成后自动保存并同步；关闭网页后再打开会提示重新发起',
+        '导入题库时勾选“用 AI 自动划分知识点模块”后不再要求留在弹窗等待：题库立即保存，AI 在后台继续归类，完成后自动更新模块与云端数据',
+        '同步核对从每 60 秒调整为每 20 秒，后台同步失败会在首页同步入口显示红点和原因；README 补充后台任务与同步排查说明'
+      ]
+    },
     {
       version: 'v1.16.1',
       round: 17,
@@ -12332,7 +12643,7 @@ window.QUIZ = {
       '<div class="modal-head"><div><h2>数据备份</h2><p>导出或导入本机学习数据</p></div>' +
         '<button type="button" class="modal-close" data-close aria-label="关闭"><svg><use href="#i-x"></use></svg></button></div>' +
       '<div class="sync-help"><b>手动备份</b><p>学习数据只保存在当前浏览器。可以导出 JSON 备份，或导出带进度的完整 HTML，复制到其他设备打开后导入。</p></div>' +
-      '<div class="sync-help"><b>云端同步（GitHub Gist）</b><p>把学习数据、AI 接口设置（含 API Key）和规章资料库压缩后存到你自己的私有 Gist。两台设备填同一个 Token 和同步码即可：学习记录（答题、错题、收藏、笔记、标签、练习历史、导入题库等）会按条目自动合并，不再整库覆盖；首次同步也会合并两端已有记录。修改后约 2 秒自动上传，切回页面、联网或每 60 秒也会自动核对一次。未完成的练习只保存在本机，结束或退出该练习后才会同步。API Key 会随同步保存，请勿把 Token 或同步码分享给他人。</p></div>' +
+      '<div class="sync-help"><b>云端同步（GitHub Gist）</b><p>把学习数据、AI 接口设置（含 API Key）和规章资料库压缩后存到你自己的私有 Gist。两台设备填同一个 Token 和同步码即可：学习记录（答题、错题、收藏、笔记、标签、练习历史、导入题库等）会按条目自动合并，不再整库覆盖；首次同步也会合并两端已有记录。修改后约 2 秒自动上传，切回页面、联网或每 20 秒也会自动核对一次。正在做练习时也会在后台同步并合并，不会打断或覆盖当前练习。AI 划分知识点模块时也可以关闭窗口去刷题，结果会分批保存并自动同步。API Key 会随同步保存，请勿把 Token 或同步码分享给他人。</p></div>' +
       '<div class="sync-backup" style="gap:8px">' +
         '<input id="syncTokenInput" type="password" autocomplete="off" placeholder="GitHub Token（gist 权限）" style="flex:1 1 240px;min-width:180px;padding:7px 10px;border:1px solid var(--line);border-radius:8px;background:var(--surface);color:var(--ink);font-size:13px">' +
         '<input id="syncGistInput" type="text" autocomplete="off" placeholder="同步码（gist id，可留空）" style="flex:1 1 240px;min-width:180px;padding:7px 10px;border:1px solid var(--line);border-radius:8px;background:var(--surface);color:var(--ink);font-size:13px">' +
@@ -16111,7 +16422,7 @@ window.QUIZ = {
   /**
    * 调用用户配置的 AI，为题目划分知识点模块。
    * @param {Array<{id:string, stem:string, opts?:string[]}>} items
-   * @param {{existing?:string[], onProgress?:(done:number,total:number)=>void}} opts
+   * @param {{existing?:string[], onProgress?:(done:number,total:number)=>void, onBatch?:function(Object<string,string>, number, number):(void|Promise<void>)}} opts
    * @returns {Promise<Object<string,string>>} 与 items 的 id 对应的模块名
    */
   async function classifyModules(items, opts) {
@@ -16222,7 +16533,12 @@ window.QUIZ = {
       if (still.length) {
         throw new Error('AI 返回的分类结果不完整（缺少 ' + still.length + ' 道题），请重试。');
       }
-      progress(Math.min(start + batch.length, total), total);
+      // 每批成功就交给调用方落盘，这样离开当前界面、刷新或后续批次失败时都不会丢掉已经拿到的结果。
+      var batchMap = {};
+      batch.forEach(function (q) { batchMap[q.id] = result[q.id]; });
+      var doneCount = Object.keys(result).length;
+      if (typeof opts.onBatch === 'function') await opts.onBatch(batchMap, doneCount, total);
+      progress(doneCount, total);
     }
     return result;
   }
