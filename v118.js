@@ -574,7 +574,9 @@
     }
     try {
       if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost' || location.hostname === '127.0.0.1')) {
-        navigator.serviceWorker.register('./sw.js').catch(function () {});
+        navigator.serviceWorker.register('./sw.js', { updateViaCache: 'none' }).then(function (reg) {
+          if (reg && typeof reg.update === 'function') reg.update().catch(function () {});
+        }).catch(function () {});
       }
     } catch (e) {}
   }
