@@ -10,6 +10,9 @@
 <meta name="theme-color" content="#0b1d3a">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="mobile-web-app-capable" content="yes">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icon-192.png">
 <style>
 /* =========================================================
    铁路货运员刷题 · 样式
@@ -3328,6 +3331,7 @@ html[data-theme="dark"] #favBtn.active { color: #fbc84a; border-color: rgba(245,
 }
 
 </style>
+<link rel="stylesheet" href="v118.css">
 </head>
 <body data-view="home">
 
@@ -3405,7 +3409,7 @@ html[data-theme="dark"] #favBtn.active { color: #fbc84a; border-color: rgba(245,
   <section class="view view-home" id="view-home">
     <div class="hero">
       <div class="hero-main">
-        <button type="button" class="hero-badge version-badge" id="versionBtn" title="查看版本更新日志"><span class="pulse-dot"></span> 2026 版 · 纯净分享版 <b id="appVersionLabel">v1.17.2</b><svg><use href="#i-chevron-down"></use></svg></button>
+<button type="button" class="hero-badge version-badge" id="versionBtn" title="查看版本更新日志"><span class="pulse-dot"></span> 2026 版 · 纯净分享版 <b id="appVersionLabel">v1.18.0</b><svg><use href="#i-chevron-down"></use></svg></button>
         <h1>铁路货运<em>学习站</em></h1>
         <p class="hero-sub">按等级、专题、题型练习，支持随机抽题和模拟考试；也可以导入自己的 Word / Excel / PDF 题库。</p>
         <div class="hero-btns">
@@ -3613,6 +3617,7 @@ html[data-theme="dark"] #favBtn.active { color: #fbc84a; border-color: rgba(245,
         <div class="q-bottom">
           <div class="q-bottom-left">
             <button type="button" class="btn btn-soft" id="prevBtn"><svg><use href="#i-arrow-left"></use></svg>上一题</button>
+            <button type="button" class="btn btn-soft hidden" id="retryQuestionBtn" title="重新作答当前这道题">重练本题</button>
             <button type="button" class="btn btn-soft" id="tagBtn" aria-label="编辑题目标签"><svg><use href="#i-tag"></use></svg><span>标签</span></button>
             <button type="button" class="btn btn-soft" id="noteBtn" aria-label="编辑题目笔记"><svg><use href="#i-edit"></use></svg><span>笔记</span></button>
             <button type="button" class="btn btn-soft" id="favBtn" aria-label="收藏本题" aria-pressed="false"><span class="fav-star" aria-hidden="true">☆</span><span class="fav-label">收藏</span></button>
@@ -3669,6 +3674,7 @@ html[data-theme="dark"] #favBtn.active { color: #fbc84a; border-color: rgba(245,
           </div>
         </div>
       </div>
+      <div id="resultAiPanel" class="hidden"></div>
       <div id="resultWrongList" class="result-wrong-list"></div>
     </div>
   </section>
@@ -4540,11 +4546,11 @@ window.QUIZ = {
   var UNKNOWN_KEY = '?';
 
   function qTypeName(q) {
-    return q && q.t === 1 ? '判断题' : q && q.t === 2 ? '多选题' : '单选题';
+    return q && q.t === 3 ? '填空题' : q && q.t === 1 ? '判断题' : q && q.t === 2 ? '多选题' : '单选题';
   }
 
   function qTypeShort(q) {
-    return q && q.t === 1 ? '判断' : q && q.t === 2 ? '多选' : '单选';
+    return q && q.t === 3 ? '填空' : q && q.t === 1 ? '判断' : q && q.t === 2 ? '多选' : '单选';
   }
 
   function sortAnswerLetters(value) {
@@ -4564,6 +4570,7 @@ window.QUIZ = {
 
   function answerOf(q) {
     if (!q) return '';
+    if (q.t === 3) return String(q.a == null ? '' : q.a);
     if (q.t === 1) return q.a === 0 ? '√' : '×';
     if (q.t === 2) {
       var arr = Array.isArray(q.a) ? q.a.slice() : [Number(q.a)];
@@ -4591,6 +4598,38 @@ window.QUIZ = {
     if (key === UNKNOWN_KEY) return '不会';
     if (q.t === 1) return key === '√' ? '√ 正确' : '× 错误';
     return String(key);
+  }
+
+  function normalizeFillText(value) {
+    return String(value == null ? '' : value).trim().toLowerCase()
+      .replace(/[\uFF01-\uFF5E]/g, function (ch) { return String.fromCharCode(ch.charCodeAt(0) - 0xFEE0); })
+      .replace(/\u3000/g, ' ').replace(/\s+/g, '')
+      .replace(/[。．.,，;；:：、!！?？"'“”‘’]/g, '');
+  }
+
+  function fillAnswerMatches(user, answer) {
+    var uNorm = normalizeFillText(user);
+    if (!uNorm) return false;
+    var variants = Array.isArray(answer) ? answer.map(String) : String(answer == null ? '' : answer).split(/[|｜\n]+/);
+    for (var i = 0; i < variants.length; i++) {
+      var v = String(variants[i]).trim();
+      if (!v) continue;
+      if (normalizeFillText(v) === uNorm) return true;
+      var eParts = v.split(/[;；]+/).map(normalizeFillText).filter(Boolean);
+      var uParts = String(user).split(/[;；,，]+/).map(normalizeFillText).filter(Boolean);
+      if (eParts.length > 1 && eParts.length === uParts.length) {
+        var same = true;
+        for (var j = 0; j < eParts.length; j++) if (eParts[j] !== uParts[j]) { same = false; break; }
+        if (same) return true;
+      }
+    }
+    return false;
+  }
+
+  function isAnswerCorrect(q, user) {
+    if (!q || user == null || user === UNKNOWN_KEY || user === '') return false;
+    if (q.t === 3) return fillAnswerMatches(String(user), q.a);
+    return String(user) === answerOf(q);
   }
 
   function partName(p) { return PARTS[p] ? PARTS[p].name : ''; }
@@ -4633,7 +4672,10 @@ window.QUIZ = {
       qNotes: {},
       reviewMarks: {},
       imports: [],
-      history: []
+      history: [],
+      sessionSummaries: {},
+      reviewSchedule: {},
+      moduleUndo: {}
     };
   }
 
@@ -4714,7 +4756,10 @@ window.QUIZ = {
       qNotes: parsed.qNotes && typeof parsed.qNotes === 'object' ? parsed.qNotes : base.qNotes,
       reviewMarks: parsed.reviewMarks && typeof parsed.reviewMarks === 'object' ? parsed.reviewMarks : base.reviewMarks,
       imports: Array.isArray(parsed.imports) ? parsed.imports : base.imports,
-      history: Array.isArray(parsed.history) ? parsed.history : base.history
+      history: Array.isArray(parsed.history) ? parsed.history : base.history,
+      sessionSummaries: parsed.sessionSummaries && typeof parsed.sessionSummaries === 'object' && !Array.isArray(parsed.sessionSummaries) ? parsed.sessionSummaries : base.sessionSummaries,
+      reviewSchedule: parsed.reviewSchedule && typeof parsed.reviewSchedule === 'object' && !Array.isArray(parsed.reviewSchedule) ? parsed.reviewSchedule : base.reviewSchedule,
+      moduleUndo: parsed.moduleUndo && typeof parsed.moduleUndo === 'object' && !Array.isArray(parsed.moduleUndo) ? parsed.moduleUndo : base.moduleUndo
     };
   }
 
@@ -5226,7 +5271,7 @@ window.QUIZ = {
   function syncSnapshot(s) {
     s = s || store;
     var out = { v: 3, at: Date.now(), hash: {}, settings: {}, daily: {}, lastHash: '', defaultTags: [] };
-    ['answered', 'wrong', 'fav', 'notes', 'expNotes', 'qNotes', 'aiNotes', 'reviewMarks', 'tags', 'qTags', 'wrongFolderMap', 'wrongCorrectCount', 'tagSettings'].forEach(function (k) {
+    ['answered', 'wrong', 'fav', 'notes', 'expNotes', 'qNotes', 'aiNotes', 'reviewMarks', 'tags', 'qTags', 'wrongFolderMap', 'wrongCorrectCount', 'tagSettings', 'sessionSummaries', 'reviewSchedule', 'moduleUndo'].forEach(function (k) {
       var raw = s[k] || {}, map = {};
       Object.keys(raw).forEach(function (id) { map[id] = syncHash(raw[id]); });
       out.hash[k] = map;
@@ -5646,7 +5691,7 @@ window.QUIZ = {
     var bh = base.hash || {};
     var out = {};
     Object.keys(local).forEach(function (k) { out[k] = local[k]; });
-    ['answered', 'wrong', 'fav', 'notes', 'expNotes', 'qNotes', 'aiNotes', 'reviewMarks', 'tags', 'qTags'].forEach(function (k) {
+    ['answered', 'wrong', 'fav', 'notes', 'expNotes', 'qNotes', 'aiNotes', 'reviewMarks', 'tags', 'qTags', 'sessionSummaries', 'reviewSchedule', 'moduleUndo'].forEach(function (k) {
       out[k] = syncMergeMaps(local[k], remote[k], bh[k], syncPickNewer);
     });
     out.wrongFolders = syncMergeArrayById(local.wrongFolders, remote.wrongFolders, bh.wrongFolders);
@@ -5748,6 +5793,7 @@ window.QUIZ = {
       }
       var localAi = await syncCollectAi();
       var localStore = store;
+      var v118BeforeMerge = syncClone(localStore);
       var activePractice = !!(state.practice && !state.practice.finished);
       var base = syncLoadBase();
       var remoteStore = remote ? normalizeStore(remote.store) : null;
@@ -5792,6 +5838,16 @@ window.QUIZ = {
       } else {
         syncSaveBase(syncSnapshot(finalMerged));
       }
+      try {
+        if (window.RailUpgrade && typeof window.RailUpgrade.onSyncSuccess === 'function') {
+          window.RailUpgrade.onSyncSuccess({
+            before: v118BeforeMerge, merged: syncClone(finalMerged),
+            remoteSavedAt: remote ? Number(remote.savedAt) || 0 : 0,
+            needsPublish: needsPublish, storeChanged: storeChanged,
+            activePractice: activePractice, useRemoteAi: useRemoteAi
+          });
+        }
+      } catch (e) {}
       syncLastAt = Date.now();
       syncLastError = '';
       syncNotifiedError = '';
@@ -5800,6 +5856,7 @@ window.QUIZ = {
       return true;
     } catch (err) {
       syncLastError = (err && err.message) || String(err);
+      try { if (window.RailUpgrade && typeof window.RailUpgrade.onSyncFailure === 'function') window.RailUpgrade.onSyncFailure(syncLastError); } catch (e2) {}
       syncUpdateUI();
       if (!silent) toast('同步失败：' + syncLastError, 'bad');
       else if (syncLastError && syncLastError !== syncNotifiedError) {
@@ -6805,7 +6862,7 @@ window.QUIZ = {
         answered++;
         if (p.mode === 'exam') {
           cls += ' is-chosen';
-        } else if (q && chosen === answerOf(q)) {
+        } else if (q && isAnswerCorrect(q, chosen)) {
           cls += ' is-correct';
           correct++;
         } else {
@@ -7232,6 +7289,8 @@ window.QUIZ = {
     updatePalette();
 
     $('#prevBtn').disabled = p.index === 0;
+    var retryQuestionBtn = $('#retryQuestionBtn');
+    if (retryQuestionBtn) retryQuestionBtn.classList.toggle('hidden', p.mode === 'exam' || !p.answers[q.id]);
     var autoToggle = $('#autoNextToggle');
     if (autoToggle) autoToggle.checked = store.settings.autoNext !== false;
     var nextSpan = $('#nextBtn span');
@@ -7268,6 +7327,13 @@ window.QUIZ = {
       ? sortAnswerLetters((p.draft && p.draft[q.id]) || '')
       : '';
     var html = '';
+    if (q.t === 3) {
+      var fillContainer = $('#qOptions');
+      fillContainer.className = 'options fill-options';
+      fillContainer.innerHTML = '<div class="v118-fill"><input id="fillBlankInput" class="v118-fill-input" type="text" autocomplete="off" placeholder="在此输入答案…" aria-label="填空答案" value="' + esc(chosen && chosen !== UNKNOWN_KEY ? chosen : '') + '"' + (locked ? ' disabled' : '') + '><button type="button" class="btn btn-primary" id="fillBlankSubmit"' + (locked ? ' disabled' : '') + '>提交答案</button></div><div class="v118-fill-tip">填空题：忽略大小写、空格和常见标点；多个空可用“；”分隔。</div>';
+      document.dispatchEvent(new CustomEvent('rail-v118-rendered', { detail: { q: q } }));
+      return;
+    }
     if (q.t !== 1) {
       q.opts.forEach(function (text, idx) {
         var key = ANSWER_LETTERS[idx];
@@ -7337,6 +7403,7 @@ window.QUIZ = {
     var container = $('#qOptions');
     container.className = q.t === 1 ? 'options judge-grid' : 'options';
     container.innerHTML = html;
+    document.dispatchEvent(new CustomEvent('rail-v118-rendered', { detail: { q: q } }));
   }
 
   function renderFeedback(q) {
@@ -7370,7 +7437,7 @@ window.QUIZ = {
         '<span class="fb-right">正确答案：' + esc(answerLabel(q)) + '</span>';
       return;
     }
-    var ok = chosen === answerOf(q);
+    var ok = isAnswerCorrect(q, chosen);
     el.className = 'feedback ' + (ok ? 'ok' : 'bad');
     el.innerHTML = '<svg><use href="#' + (ok ? 'i-check' : 'i-x') + '"></use></svg>' +
       '<span>' + (ok ? '回答正确' : '回答错误') + '</span>' +
@@ -7476,7 +7543,7 @@ window.QUIZ = {
       var correct = 0, wrong = 0;
       Object.keys(p.answers).forEach(function (id) {
         var q = Q_BY_ID.get(id);
-        if (q && p.answers[id] === answerOf(q)) correct++; else wrong++;
+        if (q && isAnswerCorrect(q, p.answers[id])) correct++; else wrong++;
       });
       el.innerHTML = '<span>第 <b>' + (p.index + 1) + '</b> / ' + p.ids.length + ' 题</span>' +
         '<span class="stat-ok">正确 <b>' + correct + '</b></span>' +
@@ -7539,6 +7606,10 @@ window.QUIZ = {
     var p = state.practice;
     var q = currentQuestion();
     if (!p || !q || p.finished) return;
+    if (q.t === 3 && key !== UNKNOWN_KEY) {
+      key = String(key == null ? '' : key).trim();
+      if (!key) return;
+    }
     if (q.t === 2) {
       if (key !== UNKNOWN_KEY && !fromMultiConfirm) return;
       if (key !== UNKNOWN_KEY && p.mode === 'exam') return;
@@ -7563,7 +7634,7 @@ window.QUIZ = {
       return;
     }
 
-    var ok = key === answerOf(q);
+    var ok = isAnswerCorrect(q, key);
     recordAnswer(q, key, ok);
     commitNote(q.id);
     renderOptions(q);
@@ -7573,6 +7644,8 @@ window.QUIZ = {
     renderMultiConfirm(q);
     renderPracticeStats();
     updatePalette();
+    var retryBtnAfterAnswer = $('#retryQuestionBtn');
+    if (retryBtnAfterAnswer) retryBtnAfterAnswer.classList.toggle('hidden', p.mode === 'exam' || !p.answers[q.id]);
     saveLast();
     updateNavBadges();
 
@@ -7597,6 +7670,24 @@ window.QUIZ = {
         scrollToQuestion();
       }, q.explanation ? 3500 : 1000);
     }
+  }
+
+  function redoCurrentQuestion() {
+    var p = state.practice;
+    var q = currentQuestion();
+    if (!p || !q || p.finished || p.mode === 'exam' || !p.answers[q.id]) return;
+    if (state.autoNextTimer) {
+      clearTimeout(state.autoNextTimer);
+      state.autoNextTimer = null;
+    }
+    delete p.answers[q.id];
+    if (p.draft) delete p.draft[q.id];
+    var active = document.activeElement;
+    if (active && /^(INPUT|TEXTAREA|SELECT)$/.test(active.tagName) && typeof active.blur === 'function') active.blur();
+    renderPractice();
+    saveLast();
+    scrollToQuestion();
+    toast('已重置本题，可重新作答');
   }
 
   function markUnknown() {
@@ -7681,6 +7772,17 @@ window.QUIZ = {
       var target = state.practice && state.practice.wrongFolderId;
       if (target && wrongFolderExists(target)) store.wrongFolderMap[q.id] = target;
     }
+    try {
+      var prevReview = store.reviewSchedule && store.reviewSchedule[q.id];
+      if (!store.reviewSchedule) store.reviewSchedule = {};
+      var reviewSteps = [1, 3, 7, 15, 30];
+      // 首次答对从 1 天开始；只有连续答对才进入下一档（3、7、15、30 天）。
+      var reviewStep = ok ? ((prevReview && prevReview.ok === true) ? Math.min((Number(prevReview.step) || 0) + 1, reviewSteps.length - 1) : 0) : 0;
+      store.reviewSchedule[q.id] = {
+        step: reviewStep, last: now, ok: !!ok,
+        due: ok ? now + reviewSteps[reviewStep] * 86400000 : now
+      };
+    } catch (e) {}
     var keyDay = todayKey();
     var d = store.daily[keyDay] || { n: 0, ok: 0 };
     d.n++;
@@ -7726,6 +7828,7 @@ window.QUIZ = {
       renderSearch();
       setTimeout(function () { var inp = $('#searchInput'); if (inp) inp.focus(); }, 60);
     }
+    try { document.dispatchEvent(new CustomEvent('rail-v118-view', { detail: { view: name } })); } catch (e) {}
   }
 
   function navigate(name) {
@@ -7753,7 +7856,7 @@ window.QUIZ = {
       var q = Q_BY_ID.get(id);
       if (!chosen) { wrongIds.push(id); return; }
       answered++;
-      if (q && chosen === answerOf(q)) correct++;
+      if (q && isAnswerCorrect(q, chosen)) correct++;
       else wrongIds.push(id);
     });
     if (status === 'paused' && answered === 0) return;
@@ -7927,7 +8030,7 @@ window.QUIZ = {
         return;
       }
       answered++;
-      if (q && chosen === answerOf(q)) correct++;
+      if (q && isAnswerCorrect(q, chosen)) correct++;
       else wrongIds.push(id);
     });
     var elapsed = p.mode === 'exam' && p.durationMs
@@ -7986,7 +8089,7 @@ window.QUIZ = {
       var q = Q_BY_ID.get(id);
       if (!q) return;
       commitNote(id, true);
-      recordAnswer(q, p.answers[id], p.answers[id] === answerOf(q), true);
+      recordAnswer(q, p.answers[id], isAnswerCorrect(q, p.answers[id]), true);
     });
     p.finished = true;
     stopTimer();
@@ -8096,7 +8199,7 @@ window.QUIZ = {
       if (!state.wrongHistoryIds.has(rec.id)) return;
       Object.keys(rec.answers || {}).forEach(function (qid) {
         var q = Q_BY_ID.get(qid);
-        if (q && rec.answers[qid] !== answerOf(q)) set[qid] = true;
+        if (q && !isAnswerCorrect(q, rec.answers[qid])) set[qid] = true;
       });
     });
     return set;
@@ -8128,7 +8231,7 @@ window.QUIZ = {
       '<div class="wrong-record-list">' + store.history.map(function (rec) {
         var wrongCount = Object.keys(rec.answers || {}).filter(function (qid) {
           var q = Q_BY_ID.get(qid);
-          return q && rec.answers[qid] !== answerOf(q);
+          return q && !isAnswerCorrect(q, rec.answers[qid]);
         }).length;
         return '<label class="wrong-record-item"><input type="checkbox" value="' + esc(rec.id) + '"' + (picked.has(rec.id) ? ' checked' : '') + '>' +
           '<span><strong>' + esc(rec.title || '练习') + '</strong><small>' + esc(historyTime(rec.endTs)) + ' · ' + (rec.total || 0) + ' 题 · 错 ' + wrongCount + ' 题</small></span></label>';
@@ -9519,6 +9622,7 @@ window.QUIZ = {
 
   function importAnswerFor(type, raw, options) {
     var s = String(raw == null ? '' : raw).trim();
+    if (type === 3) return s.replace(/^(?:参考答案|正确答案|答案)\s*[:：]?\s*/, '').trim();
     var compact = s.replace(/[\s.、．)）:：]/g, '');
     if (type === 1) {
       var judge = compactAnswerText(s);
@@ -9543,14 +9647,31 @@ window.QUIZ = {
     var type = null;
     if (/多选|多项|不定项/.test(typeText)) type = 2;
     else if (/判断/.test(typeText)) type = 1;
+    else if (/填空|简答|问答|主观|文本/.test(typeText)) type = 3;
     else if (/单选|选择|单项/.test(typeText)) type = 0;
     var judgeCompact = compactAnswerText(raw.answer);
     var judgeAnswer = /^(正确|错误|对|错|是|否|√|✓|×|✕|TRUE|FALSE|T|F|YES|NO|Y|N|1|0)$/.test(judgeCompact) ||
       /[√✓×✕]/.test(judgeCompact);
     var answerIndexes = choiceAnswerIndexes(raw.answer, options);
-    if (type == null) type = judgeAnswer ? 1 : (options.length >= 2 ? (answerIndexes.length >= 2 ? 2 : 0) : 1);
+    if (type == null) {
+      if (options.length >= 2) type = answerIndexes.length >= 2 ? 2 : 0;
+      else if (judgeAnswer) type = 1;
+      // A statement without options and with a true/false answer is still a
+      // judgment question. Only treat an unlabeled item as fill-in-the-blank
+      // when the stem visibly contains a blank; explicit 填空 markers are
+      // already handled by typeText above.
+      else if (/[_＿]{2,}|[（(]\s*[)）]|【\s*】/.test(stem) && String(raw.answer == null ? '' : raw.answer).trim()) type = 3;
+      else type = 1;
+    }
     if (type === 0 && answerIndexes.length >= 2) type = 2;
+    var explanation = String(raw.explanation || '').trim();
+    var module = String(raw.module || '').trim();
     if (type === 1) options = [];
+    if (type === 3) {
+      var fillAnswer = importAnswerFor(3, raw.answer, []);
+      if (!fillAnswer) return null;
+      return { t: 3, stem: stem, opts: [], a: fillAnswer, explanation: explanation, module: module };
+    }
     if (type !== 1 && options.length < 2) return null;
     var a = importAnswerFor(type, raw.answer, options);
     if (type === 2) {
@@ -9559,7 +9680,7 @@ window.QUIZ = {
     } else if (a < 0 || (type === 0 && a >= options.length)) {
       return null;
     }
-    return { t: type, stem: stem, opts: options, a: a, explanation: String(raw.explanation || '').trim(), module: String(raw.module || '').trim() };
+    return { t: type, stem: stem, opts: options, a: a, explanation: explanation, module: module };
   }
 
   function splitInlineOptions(line) {
@@ -9574,7 +9695,7 @@ window.QUIZ = {
     if (!lines.length) return null;
     lines[0] = lines[0].replace(/^\s*(?:第\s*)?\d+\s*[.、．)）]\s*/, '');
     var stem = [], options = [], answer = '', type = fallbackType || '', explanation = '', module = '';
-    var inlineType = lines[0].match(/^(?:[【\[（(]\s*(单项选择题|多项选择题|不定项选择题|单选题|多选题|判断题|单选|多选|判断)\s*[】\]）)]|(单项选择题|多项选择题|不定项选择题|单选题|多选题|判断题|单选|多选|判断)\s*[:：.．、])\s*/);
+    var inlineType = lines[0].match(/^(?:[【\[（(]\s*(单项选择题|多项选择题|不定项选择题|单选题|多选题|判断题|填空题|单选|多选|判断|填空)\s*[】\]）)]|(单项选择题|多项选择题|不定项选择题|单选题|多选题|判断题|填空题|单选|多选|判断|填空)\s*[:：.．、])\s*/);
     if (inlineType) {
       type = inlineType[1] || inlineType[2] || type;
       lines[0] = lines[0].replace(inlineType[0], '');
@@ -9601,7 +9722,7 @@ window.QUIZ = {
       }
       var expM = line.match(/^(?:【\s*(?:解析|答案解析|试题解析|分析|说明|笔记)\s*】|(?:解析|答案解析|试题解析|分析|说明|笔记))\s*[:：]?\s*(.*)$/);
       if (expM) { explanation = expM[1]; continue; }
-      var anyType = line.match(/[（(【\[]\s*(单项选择题|多项选择题|不定项选择题|单选题|多选题|判断题|单选|多选|判断)\s*[）)】\]]/);
+      var anyType = line.match(/[（(【\[]\s*(单项选择题|多项选择题|不定项选择题|单选题|多选题|判断题|填空题|单选|多选|判断|填空)\s*[）)】\]]/);
       if (anyType) {
         if (!type) type = anyType[1];
         line = line.replace(anyType[0], '').trim();
@@ -9639,10 +9760,11 @@ window.QUIZ = {
     function sectionType(line) {
       var t = line.trim();
       if (!t) return '';
-      var m = t.match(/^(?:[一二三四五六七八九十]+[、.．]\s*)?(单项选择题|多项选择题|不定项选择题|单选题|多选题|判断题|选择题)(?:\s*[（(][^）)]*[)）])?\s*$/);
+      var m = t.match(/^(?:[一二三四五六七八九十]+[、.．]\s*)?(单项选择题|多项选择题|不定项选择题|单选题|多选题|判断题|填空题|选择题)(?:\s*[（(][^）)]*[)）])?\s*$/);
       if (!m) return '';
       if (/判断/.test(t)) return '判断题';
       if (/多选|多项|不定项/.test(t)) return '多选题';
+      if (/填空/.test(t)) return '填空题';
       return '单选题';
     }
     function isStart(line) { return /^\s*(?:第\s*)?\d+\s*[.、．)）]/.test(line); }
@@ -10556,6 +10678,9 @@ window.QUIZ = {
     }
 
     function answerControlHTML(q, type, selectedLetters) {
+      if (type === 3) {
+        return '<input id="bankEditAnswer" class="bank-edit-fill-answer" type="text" autocomplete="off" placeholder="输入填空题答案；多个空用；分隔" value="' + esc(q.t === 3 && q.a != null ? String(q.a) : '') + '">';
+      }
       if (type === 2) {
         var selected = selectedLetters || (q.t === 2 && Array.isArray(q.a) ? q.a.map(function (i) { return ANSWER_LETTERS[i]; }).filter(Boolean) : []);
         return '<div class="multi-answer-grid" id="bankEditMultiAnswer">' +
@@ -10602,11 +10727,11 @@ window.QUIZ = {
         '<div class="bank-edit-form-head"><strong>编辑第 ' + q.n + ' 题</strong><span>修改后点保存</span></div>' +
         '<div class="bank-edit-grid">' +
           '<label>题号<input id="bankEditQNo" type="number" min="1" value="' + q.n + '"></label>' +
-          '<label>题型<select id="bankEditQType"><option value="0"' + (q.t === 0 ? ' selected' : '') + '>单选题</option><option value="2"' + (q.t === 2 ? ' selected' : '') + '>多选题</option><option value="1"' + (q.t === 1 ? ' selected' : '') + '>判断题</option></select></label>' +
+          '<label>题型<select id="bankEditQType"><option value="0"' + (q.t === 0 ? ' selected' : '') + '>单选题</option><option value="2"' + (q.t === 2 ? ' selected' : '') + '>多选题</option><option value="1"' + (q.t === 1 ? ' selected' : '') + '>判断题</option><option value="3"' + (q.t === 3 ? ' selected' : '') + '>填空题</option></select></label>' +
         '</div>' +
         '<label class="bank-edit-field">题干<textarea id="bankEditStem" rows="4">' + esc(q.stem || '') + '</textarea></label>' +
         '<label class="bank-edit-field">知识点模块<input id="bankEditModule" type="text" maxlength="60" placeholder="可选，例如：接发列车" value="' + esc(q.module || '') + '"></label>' +
-        '<div class="bank-edit-options' + (q.t === 1 ? ' hidden' : '') + '" id="bankEditOptions">' +
+        '<div class="bank-edit-options' + (q.t === 1 || q.t === 3 ? ' hidden' : '') + '" id="bankEditOptions">' +
           '<div class="bank-edit-opt-grid" id="bankEditOptGrid">' + optionRowsHTML(opts.slice(0, editor.optCount)) + '</div>' +
           '<button type="button" class="btn btn-soft btn-sm" id="bankEditAddOpt"' + (editor.optCount >= ANSWER_LETTERS.length ? ' disabled' : '') + '>+ 添加选项</button>' +
         '</div>' +
@@ -10627,7 +10752,7 @@ window.QUIZ = {
       });
       $('#bankEditQType').addEventListener('change', function () {
         var type = Number(this.value);
-        $('#bankEditOptions').classList.toggle('hidden', type === 1);
+        $('#bankEditOptions').classList.toggle('hidden', type === 1 || type === 3);
         $('#bankEditAnswerBox').innerHTML = answerControlHTML(q, type);
       });
       $('#bankEditSave').addEventListener('click', function () {
@@ -10637,7 +10762,13 @@ window.QUIZ = {
         var module = String($('#bankEditModule').value || '').replace(/\s+/g, ' ').trim();
         var explanation = String($('#bankEditExplanation').value || '').replace(/\r\n?/g, '\n').trim();
         if (!stem) { toast('题干不能为空', 'bad'); return; }
-        if (type === 0 || type === 2) {
+        if (type === 3) {
+          var fillAnswer = String($('#bankEditAnswer').value || '').trim();
+          if (!fillAnswer) { toast('填空题答案不能为空', 'bad'); return; }
+          q.t = 3;
+          q.opts = [];
+          q.a = fillAnswer;
+        } else if (type === 0 || type === 2) {
           var raw = readOptionValues().map(function (value) { return value.replace(/\s+/g, ' ').trim(); });
           var compact = raw.filter(Boolean);
           if (compact.length < 2) { toast('选择题至少需要两个选项', 'bad'); return; }
@@ -10872,7 +11003,8 @@ window.QUIZ = {
         job.total = aiMissing.length;
         aiModuleJobsPersist();
         aiModuleNotify(job);
-        aiModuleRunJob(job, existingModules);
+        if (window.__v118StartAITask) window.__v118StartAITask(bankId, existingModules, job);
+        else aiModuleRunJob(job, existingModules);
         aiStarted = true;
       }
       if (aiStarted) toast('已导入「' + name + '」，共 ' + questions.length + ' 题；AI 正在后台划分知识点模块，可以先去做别的');
@@ -11599,7 +11731,7 @@ window.QUIZ = {
     var qids = Object.keys(answers);
     qids.forEach(function (qid) {
       var q = Q_BY_ID.get(qid);
-      var ok = q && answers[qid] === answerOf(q);
+      var ok = q && isAnswerCorrect(q, answers[qid]);
       var stat = store.answered && store.answered[qid];
       if (stat) {
         stat.n = Math.max(0, (Number(stat.n) || 0) - 1);
@@ -11874,7 +12006,7 @@ window.QUIZ = {
       return '<article class="review-card" data-qid="' + item.id + '">' +
         '<div class="review-meta"><span class="tag tag-part">' + esc(qPartName(item)) + '</span>' +
           '<span class="tag tag-ghost">' + esc(qCatName(item)) + '</span>' +
-          '<span class="q-no">第 ' + item.n + ' 题 · ' + (item.t === 0 ? '单选' : item.t === 2 ? '多选' : '判断') + '</span></div>' +
+          '<span class="q-no">第 ' + item.n + ' 题 · ' + qTypeShort(item) + '</span></div>' +
         '<p class="review-stem search-hit">' + highlight(item.stem, q) + '</p>' +
         '<div class="review-actions"><button type="button" data-act="detail">查看答案</button>' +
           '<button type="button" data-act="practice">单题练习</button></div>' +
@@ -11965,7 +12097,7 @@ window.QUIZ = {
       { t: 1, name: '判断题' }
     ];
     function examTypeOf(q) {
-      return q.t === 1 ? 1 : (q.t === 2 ? 2 : 0);
+      return q.t === 3 ? 3 : (q.t === 1 ? 1 : (q.t === 2 ? 2 : 0));
     }
     function uniqueQuestions(list) {
       var seen = Object.create(null);
@@ -12325,8 +12457,22 @@ window.QUIZ = {
     applyQuestionScale();
   }
 
-  var APP_VERSION = 'v1.17.2';
+  var APP_VERSION = 'v1.18.0';
   var CHANGELOG = [
+    {
+      version: 'v1.18.0',
+      round: 21,
+      changes: [
+        '练习体验升级：答完题后可点“重练本题”只重置当前题，保留错题和复习记录；导入题库支持识别“____ / （ ） / 填空题”等填空题，按答案自动忽略大小写、全半角与标点判分',
+        '支持安装到手机或电脑桌面（PWA），页面资源缓存后可离线继续刷题，恢复网络后继续自动同步；首页可查看安装指引和离线说明',
+        'AI 划分知识点改为可恢复后台任务：每批完成即保存，重开页面自动继续未完成任务，失败批次自动重试；支持暂停、继续、取消，显示已处理和剩余题数',
+        '知识点模块可重命名、合并、删除、批量移动到其他模块；AI 划分前可预览再确认，应用后可一键撤销上一次 AI 划分结果',
+        '新增薄弱知识点复习计划：按各模块正确率和错题数安排复习，首页显示“今天建议复习的 20 题”，支持查看复习报告和一键进入薄弱专项；答对后的复习间隔按 1、3、7、15、30 天递增',
+        '做完一套题后可手动生成“AI 大数据总结”；已导入题库支持改名，改名会同步更新题目所属题库并参与多端同步',
+        '同步更透明：首页和同步弹窗显示上次成功同步时间、本次合并内容摘要与结果；失败原因自动隐藏令牌等敏感信息；自动保留最近几个同步前版本，可按需恢复并重新同步',
+        '新增 v1.18 自动化回归、PWA 离线加载验证，并补充 README 的填空题、复习计划、后台任务、模块管理和离线使用说明'
+      ]
+    },
     {
       version: 'v1.17.2',
       round: 20,
@@ -12909,6 +13055,11 @@ window.QUIZ = {
 
     $('#exitPractice').addEventListener('click', function () { navigate('home'); });
     $('#qOptions').addEventListener('click', function (e) {
+      if (e.target.closest('#fillBlankSubmit')) {
+        var fillInput = document.getElementById('fillBlankInput');
+        if (fillInput) choose(fillInput.value);
+        return;
+      }
       var b = e.target.closest('[data-key]');
       if (!b) return;
       var q = currentQuestion();
@@ -12926,6 +13077,7 @@ window.QUIZ = {
       saveLast();
       scrollToQuestion();
     });
+    $('#retryQuestionBtn').addEventListener('click', redoCurrentQuestion);
     $('#nextBtn').addEventListener('click', function () {
       var p = state.practice;
       if (!p) return;
@@ -13474,6 +13626,7 @@ window.QUIZ = {
       return store.aiNotes && store.aiNotes[id] ? store.aiNotes[id] : null;
     },
     syncSoon: syncBeforeSave,
+    openSyncDialog: openSyncDialog,
     saveAiAnalysis: function (id, text, mode, extra) {
       var q = Q_BY_ID.get(id);
       if (!q) return false;
@@ -13489,6 +13642,7 @@ window.QUIZ = {
       return true;
     },
     toast: function (msg, kind) { toast(msg, kind); },
+    openImportedBankPractice: openImportedBankPractice,
     ruleFileTools: {
       readBuffer: readImportBuffer,
       unzip: unzipImport,
@@ -13496,6 +13650,48 @@ window.QUIZ = {
       docxText: docxTextFromXml,
       pdfText: extractPdfText,
       pdfRuleText: extractPdfRuleText
+    }
+  };
+
+
+  window.__railV118Bridge = {
+    state: state,
+    get store() { return store; },
+    get Q_BY_ID() { return Q_BY_ID; },
+    esc: esc,
+    answerOf: answerOf,
+    answerLabel: answerLabel,
+    qTypeName: qTypeName,
+    qTypeShort: qTypeShort,
+    isAnswerCorrect: isAnswerCorrect,
+    startSession: startSession,
+    choose: choose,
+    saveLast: saveLast,
+    saveStore: saveStore,
+    registerImportedQuestions: registerImportedQuestions,
+    toast: toast,
+    openModal: openModal,
+    closeModal: closeModal,
+    confirmDialog: confirmDialog,
+    renderPractice: renderPractice,
+    renderHome: renderHome,
+    renderBanks: renderBanks,
+    renderResult: renderResult,
+    refreshViewAfterSync: refreshViewAfterSync,
+    syncUpdateUI: syncUpdateUI,
+    syncNow: function (silent) { return syncNow(!!silent); },
+    syncRequestSoon: syncRequestSoon,
+    openImportedBankPractice: openImportedBankPractice,
+    openSyncDialog: openSyncDialog,
+    getSyncInfo: function () {
+      return { configured: syncConfigured(), busy: syncBusy, lastAt: syncLastAt, lastError: syncLastError };
+    },
+    applyExternalStore: function (next) {
+      store = normalizeStore(next);
+      registerImportedQuestions();
+      saveStore();
+      refreshViewAfterSync();
+      syncUpdateUI();
     }
   };
 
@@ -13590,7 +13786,7 @@ window.QUIZ = {
   var ANSWER_LETTERS = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ'.split('');
 
   function qTypeName(q) {
-    return q && q.t === 1 ? '判断题' : q && q.t === 2 ? '多选题' : '单选题';
+    return q && q.t === 3 ? '填空题' : q && q.t === 1 ? '判断题' : q && q.t === 2 ? '多选题' : '单选题';
   }
 
   function sortAnswerLetters(value) {
@@ -16623,7 +16819,9 @@ window.QUIZ = {
     },
     getSyncData: getSyncDataForSync,
     applySyncData: applySyncData,
-    classifyModules: classifyModules
+    classifyModules: classifyModules,
+    complete: aiChatOnce,
+    isConfigured: aiConfiguredForClassify
   };
   if (window.RailApp) window.RailApp.extractRuleFile = extractRuleFile;
 
@@ -16818,5 +17016,7 @@ window.QUIZ = {
 })();
 
 </script>
+<script src="v118.js"></script>
+<script src="v118-ai.js"></script>
 </body>
 </html>
