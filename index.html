@@ -3349,7 +3349,7 @@ html[data-theme="dark"] #favBtn.active { color: #fbc84a; border-color: rgba(245,
   <section class="view view-home" id="view-home">
     <div class="hero">
       <div class="hero-main">
-        <button type="button" class="hero-badge version-badge" id="versionBtn" title="查看版本更新日志"><span class="pulse-dot"></span> 2026 版 · 纯净分享版 <b id="appVersionLabel">v1.16.0</b><svg><use href="#i-chevron-down"></use></svg></button>
+        <button type="button" class="hero-badge version-badge" id="versionBtn" title="查看版本更新日志"><span class="pulse-dot"></span> 2026 版 · 纯净分享版 <b id="appVersionLabel">v1.16.1</b><svg><use href="#i-chevron-down"></use></svg></button>
         <h1>铁路货运<em>学习站</em></h1>
         <p class="hero-sub">按等级、专题、题型练习，支持随机抽题和模拟考试；也可以导入自己的 Word / Excel / PDF 题库。</p>
         <div class="hero-btns">
@@ -5135,7 +5135,7 @@ window.QUIZ = {
 
   function syncRecordStamp(value) {
     if (!value || typeof value !== 'object') return 0;
-    var keys = ['ts', 'at', 'savedAt', 'lastOk', 'updatedAt', 'createdAt', 'addedAt', 'endTs', 'startTs'];
+    var keys = ['ts', 'at', 'savedAt', 'lastOk', 'updatedAt', 'moduleUpdatedAt', 'createdAt', 'addedAt', 'endTs', 'startTs'];
     var best = 0;
     for (var i = 0; i < keys.length; i++) {
       var n = Number(value[keys[i]]) || 0;
@@ -5156,7 +5156,7 @@ window.QUIZ = {
       var raw = localStorage.getItem(syncBaseStorageKey());
       if (!raw) return null;
       var parsed = JSON.parse(raw);
-      return parsed && parsed.v === 2 ? parsed : null;
+      return parsed && (parsed.v === 2 || parsed.v === 3) ? parsed : null;
     } catch (e) { return null; }
   }
 
@@ -5167,7 +5167,7 @@ window.QUIZ = {
 
   function syncSnapshot(s) {
     s = s || store;
-    var out = { v: 2, at: Date.now(), hash: {}, settings: {}, daily: {}, lastHash: '' };
+    var out = { v: 3, at: Date.now(), hash: {}, settings: {}, daily: {}, lastHash: '', defaultTags: [] };
     ['answered', 'wrong', 'fav', 'notes', 'expNotes', 'qNotes', 'aiNotes', 'reviewMarks', 'tags', 'qTags', 'wrongFolderMap', 'wrongCorrectCount', 'tagSettings'].forEach(function (k) {
       var raw = s[k] || {}, map = {};
       Object.keys(raw).forEach(function (id) { map[id] = syncHash(raw[id]); });
@@ -5183,6 +5183,23 @@ window.QUIZ = {
     });
     out.daily = syncClone(s.daily || {});
     out.lastHash = s.last ? syncHash(s.last) : '';
+    out.defaultTags = Array.isArray(s.defaultTags) ? s.defaultTags.slice() : [];
+    out.importMeta = {};
+    out.importQ = {};
+    out.importQFields = {};
+    (s.imports || []).forEach(function (bank) {
+      if (!bank || !bank.id) return;
+      out.importMeta[bank.id] = syncFieldHashes(syncBankMeta(bank));
+      var qh = {}, qf = {};
+      (bank.questions || []).forEach(function (q) {
+        if (!q || !q.id) return;
+        var core = syncQuestionCore(q);
+        qh[q.id] = syncHash(core);
+        qf[q.id] = syncFieldHashes(core);
+      });
+      out.importQ[bank.id] = qh;
+      out.importQFields[bank.id] = qf;
+    });
     return out;
   }
 
@@ -5294,6 +5311,199 @@ window.QUIZ = {
     return out;
   }
 
+  /* 导入题库的题级合并：同一题库在不同设备上各自改动时，尽量把改动都保留下来。 */
+  function syncQuestionCore(q) {
+    var out = {};
+    Object.keys(q || {}).forEach(function (k) {
+      if (k !== 'imported' && k !== 'importName' && k !== 'categoryLabel') out[k] = q[k];
+    });
+    return out;
+  }
+
+  function syncFieldHashes(obj) {
+    var out = {};
+    Object.keys(obj || {}).forEach(function (k) { out[k] = syncHash(obj[k]); });
+    return out;
+  }
+
+  function syncBankMeta(bank) {
+    var out = {};
+    Object.keys(bank || {}).forEach(function (k) { if (k !== 'questions') out[k] = bank[k]; });
+    return out;
+  }
+
+  function syncFinalizeImportedQuestion(q, bankName) {
+    var out = {};
+    Object.keys(q || {}).forEach(function (k) {
+      if (k !== 'imported' && k !== 'importName' && k !== 'categoryLabel') out[k] = q[k];
+    });
+    out.imported = true;
+    out.importName = bankName;
+    out.categoryLabel = bankName;
+    return out;
+  }
+
+  function syncFinalizeImportedBank(bank) {
+    var out = syncBankMeta(bank);
+    out.questions = (Array.isArray(bank && bank.questions) ? bank.questions : []).map(function (q) {
+      return syncFinalizeImportedQuestion(q, out.name);
+    });
+    return out;
+  }
+
+  function syncMergeFieldObjects(localObj, remoteObj, baseFields, localStamp, remoteStamp) {
+    localObj = localObj || {}; remoteObj = remoteObj || {};
+    var hasBase = !!baseFields && typeof baseFields === 'object' && !Array.isArray(baseFields);
+    var out = {}, keys = {};
+    Object.keys(localObj).forEach(function (k) { keys[k] = 1; });
+    Object.keys(remoteObj).forEach(function (k) { keys[k] = 1; });
+    Object.keys(keys).forEach(function (k) {
+      var hasL = syncHas(localObj, k), hasR = syncHas(remoteObj, k);
+      var lh = hasL ? syncHash(localObj[k]) : null;
+      var rh = hasR ? syncHash(remoteObj[k]) : null;
+      if (lh === rh) { if (hasL) out[k] = localObj[k]; return; }
+      if (hasBase) {
+        var hasB = syncHas(baseFields, k);
+        var bh = hasB ? baseFields[k] : null;
+        var lc = lh !== bh, rc = rh !== bh;
+        if (lc && !rc) { if (hasL) out[k] = localObj[k]; return; }
+        if (!lc && rc) { if (hasR) out[k] = remoteObj[k]; return; }
+      } else if (hasL !== hasR) {
+        // 没有共同祖先时优先保留存在的一侧，不把新数据误当成删除。
+        out[k] = hasL ? localObj[k] : remoteObj[k];
+        return;
+      }
+      // 两端同时修改同一个字段：优先保留非空知识点模块，其余取修订时间较新的一侧。
+      if (k === 'module' && hasL && hasR) {
+        var le = !String(localObj[k] == null ? '' : localObj[k]).trim();
+        var re = !String(remoteObj[k] == null ? '' : remoteObj[k]).trim();
+        if (le !== re) { out[k] = le ? remoteObj[k] : localObj[k]; return; }
+      }
+      var fromRemote = Number(remoteStamp) > Number(localStamp);
+      if (fromRemote) { if (hasR) out[k] = remoteObj[k]; }
+      else { if (hasL) out[k] = localObj[k]; }
+    });
+    return out;
+  }
+
+  function syncMergeBank(localBank, remoteBank, metaBase, qBase, qFieldBase) {
+    var lmeta = syncBankMeta(localBank), rmeta = syncBankMeta(remoteBank);
+    var lrev = syncRecordStamp(localBank), rrev = syncRecordStamp(remoteBank);
+    var out = syncMergeFieldObjects(lmeta, rmeta, metaBase || null, lrev, rrev);
+    qBase = qBase && typeof qBase === 'object' ? qBase : null;
+    qFieldBase = qFieldBase && typeof qFieldBase === 'object' ? qFieldBase : null;
+    var lm = {}, rm = {}, qids = {};
+    (Array.isArray(localBank.questions) ? localBank.questions : []).forEach(function (q) {
+      if (q && q.id) { lm[q.id] = q; qids[q.id] = 1; }
+    });
+    (Array.isArray(remoteBank.questions) ? remoteBank.questions : []).forEach(function (q) {
+      if (q && q.id) { rm[q.id] = q; qids[q.id] = 1; }
+    });
+    var questions = [];
+    Object.keys(qids).forEach(function (qid) {
+      var hasL = syncHas(lm, qid), hasR = syncHas(rm, qid);
+      var lq = lm[qid], rq = rm[qid];
+      if (hasL && hasR) {
+        var lc = syncQuestionCore(lq), rc = syncQuestionCore(rq);
+        var lh = syncHash(lc), rh = syncHash(rc);
+        if (lh === rh) { questions.push(lq); return; }
+        if (qBase) {
+          if (syncHas(qBase, qid)) {
+            var lchanged = lh !== qBase[qid], rchanged = rh !== qBase[qid];
+            if (lchanged && !rchanged) { questions.push(lq); return; }
+            if (!lchanged && rchanged) { questions.push(rq); return; }
+          }
+        }
+        var stampL = Math.max(syncRecordStamp(lc), lrev);
+        var stampR = Math.max(syncRecordStamp(rc), rrev);
+        questions.push(syncMergeFieldObjects(
+          lc, rc,
+          qFieldBase && syncHas(qFieldBase, qid) ? qFieldBase[qid] : null,
+          stampL, stampR
+        ));
+        return;
+      }
+      if (hasL) {
+        if (qBase && syncHas(qBase, qid) && syncHash(syncQuestionCore(lq)) === qBase[qid]) return; // 远端删除，本机未改
+        questions.push(lq);
+        return;
+      }
+      if (hasR) {
+        if (qBase && syncHas(qBase, qid) && syncHash(syncQuestionCore(rq)) === qBase[qid]) return; // 本机删除，远端未改
+        questions.push(rq);
+      }
+    });
+    out.questions = questions.map(function (q) { return syncFinalizeImportedQuestion(q, out.name); });
+    return out;
+  }
+
+  function syncMergeImports(localArr, remoteArr, base, baseHashes) {
+    localArr = Array.isArray(localArr) ? localArr : [];
+    remoteArr = Array.isArray(remoteArr) ? remoteArr : [];
+    base = base || {};
+    baseHashes = baseHashes || {};
+    var lm = {}, rm = {}, ids = {};
+    localArr.forEach(function (item) { if (item && item.id) { lm[item.id] = item; ids[item.id] = 1; } });
+    remoteArr.forEach(function (item) { if (item && item.id) { rm[item.id] = item; ids[item.id] = 1; } });
+    var metaBaseAll = base.importMeta && typeof base.importMeta === 'object' ? base.importMeta : null;
+    var qBaseAll = base.importQ && typeof base.importQ === 'object' ? base.importQ : null;
+    var qFieldAll = base.importQFields && typeof base.importQFields === 'object' ? base.importQFields : null;
+    var merged = {};
+    Object.keys(ids).forEach(function (id) {
+      var l = lm[id], r = rm[id];
+      var hasB = syncHas(baseHashes, id);
+      var bh = hasB ? baseHashes[id] : null;
+      if (l && r) {
+        var lh = syncHash(l), rh = syncHash(r);
+        if (lh === rh) { merged[id] = l; return; }
+        if (hasB && lh === bh) { merged[id] = r; return; } // 本机没动过这个题库，采用远端的改动
+        if (hasB && rh === bh) { merged[id] = l; return; } // 远端没动过，保留本机改动
+        var mb = metaBaseAll && syncHas(metaBaseAll, id) ? metaBaseAll[id] : null;
+        var qb = qBaseAll && syncHas(qBaseAll, id) ? qBaseAll[id] : null;
+        var qfb = qFieldAll && syncHas(qFieldAll, id) ? qFieldAll[id] : null;
+        merged[id] = syncMergeBank(l, r, mb, qb, qfb);
+        return;
+      }
+      if (l) {
+        if (hasB && syncHash(l) === bh) return; // 远端删除了题库，本机没动
+        merged[id] = l;
+        return;
+      }
+      if (r) {
+        if (hasB && syncHash(r) === bh) return; // 本机删除了题库，远端没动
+        merged[id] = r;
+      }
+    });
+    var out = [], seen = {};
+    localArr.forEach(function (item) {
+      if (item && item.id && merged[item.id] && !seen[item.id]) { seen[item.id] = 1; out.push(syncFinalizeImportedBank(merged[item.id])); }
+    });
+    remoteArr.forEach(function (item) {
+      if (item && item.id && merged[item.id] && !seen[item.id]) { seen[item.id] = 1; out.push(syncFinalizeImportedBank(merged[item.id])); }
+    });
+    return out;
+  }
+
+  function syncMergeDefaultTags(localList, remoteList, baseList) {
+    localList = Array.isArray(localList) ? localList : [];
+    remoteList = Array.isArray(remoteList) ? remoteList : [];
+    var hasBase = Array.isArray(baseList);
+    var ls = {}, rs = {}, bs = {};
+    localList.forEach(function (n) { if (typeof n === 'string' && n) ls[n] = 1; });
+    remoteList.forEach(function (n) { if (typeof n === 'string' && n) rs[n] = 1; });
+    if (hasBase) baseList.forEach(function (n) { if (typeof n === 'string' && n) bs[n] = 1; });
+    var out = [], seen = {};
+    localList.concat(remoteList).forEach(function (n) {
+      if (typeof n !== 'string' || !n || seen[n]) return;
+      var keep;
+      if (!hasBase) keep = true; // 旧版快照没有 defaultTags：两端并集
+      else if (syncHas(bs, n)) keep = !!ls[n] && !!rs[n]; // 共同祖先里已有：两端都保留才保留（传播删除）
+      else keep = !!ls[n] || !!rs[n]; // 新加标签：任一端添加就保留
+      if (keep) { seen[n] = 1; out.push(n); }
+    });
+    return out;
+  }
+
   function syncMergeSettings(local, remote, baseHashes) {
     local = local || {}; remote = remote || {}; baseHashes = baseHashes || {};
     var out = {}, keys = {};
@@ -5380,11 +5590,12 @@ window.QUIZ = {
     out.wrongFolders = syncMergeArrayById(local.wrongFolders, remote.wrongFolders, bh.wrongFolders);
     out.favFolders = syncMergeArrayById(local.favFolders, remote.favFolders, bh.favFolders);
     out.banks = syncMergeArrayById(local.banks, remote.banks, bh.banks);
-    out.imports = syncMergeArrayById(local.imports, remote.imports, bh.imports);
+    out.imports = syncMergeImports(local.imports, remote.imports, base, bh.imports);
     out.history = syncMergeArrayById(local.history, remote.history, bh.history);
     out.history.sort(function (a, b) {
       return (Number(b && (b.endTs || b.startTs)) || 0) - (Number(a && (a.endTs || a.startTs)) || 0);
     });
+    out.defaultTags = syncMergeDefaultTags(local.defaultTags, remote.defaultTags, base.defaultTags);
     out.tagSettings = syncMergeMaps(local.tagSettings, remote.tagSettings, bh.tagSettings, function (l, r) { return l; });
     out.wrongFolderMap = syncMergeMaps(local.wrongFolderMap, remote.wrongFolderMap, bh.wrongFolderMap, function (l, r) { return l; });
     out.wrongCorrectCount = syncMergeMaps(local.wrongCorrectCount, remote.wrongCorrectCount, bh.wrongCorrectCount, function (l, r) {
@@ -5423,6 +5634,16 @@ window.QUIZ = {
       applyQuestionScale();
       updateNavBadges();
       refreshViewAfterSync();
+      var openBankModal = document.querySelector('#modalRoot .modal[data-import-bank-id]');
+      if (openBankModal && openBankModal.dataset.importBankId && openBankModal.dataset.aiClassifyBusy !== '1' && typeof openImportedBankPractice === 'function') {
+        var openBankId = openBankModal.dataset.importBankId;
+        var stillThere = (store.imports || []).some(function (b) { return b && b.id === openBankId; });
+        if (stillThere) {
+          closeModal();
+          openImportedBankPractice(openBankId);
+          toast('已同步云端最新数据');
+        }
+      }
       syncLastAt = Date.now();
       syncLastError = '';
       syncUpdateUI();
@@ -9736,6 +9957,7 @@ window.QUIZ = {
         '<button type="button" class="btn btn-soft" data-close>取消</button>' +
         '<button type="button" class="btn btn-primary" id="impPracticeStart">开始练习</button></div>';
     var modal = openModal(html, { wide: true });
+    modal.dataset.importBankId = id;
     var countRange = $('#impPracticeCount');
     var startBtn = $('#impPracticeStart');
     var aiModuleBtn = $('#impPracticeAiClassify');
@@ -9813,6 +10035,7 @@ window.QUIZ = {
         });
       }
       aiModuleBusy = true;
+      modal.dataset.aiClassifyBusy = '1';
       refresh();
       aiModuleStatus.style.display = 'block';
       aiModuleStatus.className = 'import-status';
@@ -9827,7 +10050,24 @@ window.QUIZ = {
           }
         });
         if (!document.body.contains(modal)) return;
-        targets.forEach(function (q, i) { var m = map['q' + (i + 1)]; if (m) q.module = m; });
+        var liveBank = (store.imports || []).filter(function (b) { return b && b.id === id; })[0];
+        if (!liveBank) {
+          aiModuleBusy = false;
+          modal.dataset.aiClassifyBusy = '';
+          refresh();
+          aiModuleStatus.style.display = 'block';
+          aiModuleStatus.className = 'import-status bad';
+          aiModuleStatus.textContent = '这个题库已不存在，AI 划分结果没有保存。';
+          return;
+        }
+        var now = Date.now();
+        targets.forEach(function (q, i) {
+          var m = map['q' + (i + 1)];
+          if (!m) return;
+          var liveQ = (liveBank.questions || []).filter(function (x) { return x && x.id === q.id; })[0];
+          if (liveQ) { liveQ.module = m; liveQ.moduleUpdatedAt = now; }
+        });
+        liveBank.updatedAt = now;
         registerImportedQuestions();
         saveStore();
         toast('已用 AI 划分 ' + targets.length + ' 道题的知识点模块');
@@ -9836,6 +10076,7 @@ window.QUIZ = {
       } catch (err) {
         if (!document.body.contains(modal)) return;
         aiModuleBusy = false;
+        modal.dataset.aiClassifyBusy = '';
         refresh();
         aiModuleStatus.style.display = 'block';
         aiModuleStatus.className = 'import-status bad';
@@ -10092,14 +10333,17 @@ window.QUIZ = {
           q.opts = [];
           q.a = $('#bankEditAnswer').value === '0' ? 0 : 1;
         }
-        var oldStem = q.stem, oldExplanation = q.explanation;
+        var oldStem = q.stem, oldExplanation = q.explanation, oldModule = q.module;
         q.n = n;
         q.stem = stem;
         q.module = module;
         q.explanation = explanation;
         if (oldStem !== stem && store.notes) delete store.notes[q.id];
         if (oldExplanation !== explanation && store.expNotes) delete store.expNotes[q.id];
-        bank.updatedAt = Date.now();
+        var editedAt = Date.now();
+        q.updatedAt = editedAt;
+        if (String(oldModule || '').trim() !== module) q.moduleUpdatedAt = editedAt;
+        bank.updatedAt = editedAt;
         saveStore();
         renderList();
         toast('题目已保存');
@@ -11767,8 +12011,18 @@ window.QUIZ = {
     applyQuestionScale();
   }
 
-  var APP_VERSION = 'v1.16.0';
+  var APP_VERSION = 'v1.16.1';
   var CHANGELOG = [
+    {
+      version: 'v1.16.1',
+      round: 17,
+      changes: [
+        '修复电脑端用 AI 给导入题库划分知识点后手机端收不到新模块：导入题库的同步由整库覆盖改为按题目、按字段合并，保留未修改的题目和旧模块',
+        '同一题库在多个设备同时操作也不再互相覆盖：不同题目的修改、同一题目的不同字段修改都会保留；真正冲突时取更新时间较新的一份，题库和题目的删除也能同步',
+        'AI 划分知识点后记录题库与题目的更新时间；分类请求期间即使收到后台同步，划分结果也不会丢失',
+        '默认标签纳入多端合并；手机正打开导入题库的练习设置时，同步到新数据会自动刷新知识点模块列表'
+      ]
+    },
     {
       version: 'v1.16.0',
       round: 16,
