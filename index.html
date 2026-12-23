@@ -3331,7 +3331,7 @@ html[data-theme="dark"] #favBtn.active { color: #fbc84a; border-color: rgba(245,
 }
 
 </style>
-<link rel="stylesheet" href="v118.css">
+<link rel="stylesheet" href="v118.css?v=1.19.0">
 </head>
 <body data-view="home">
 
@@ -3409,7 +3409,7 @@ html[data-theme="dark"] #favBtn.active { color: #fbc84a; border-color: rgba(245,
   <section class="view view-home" id="view-home">
     <div class="hero">
       <div class="hero-main">
-<button type="button" class="hero-badge version-badge" id="versionBtn" title="查看版本更新日志"><span class="pulse-dot"></span> 2026 版 · 纯净分享版 <b id="appVersionLabel">v1.18.0</b><svg><use href="#i-chevron-down"></use></svg></button>
+<button type="button" class="hero-badge version-badge" id="versionBtn" title="查看版本更新日志"><span class="pulse-dot"></span> 2026 版 · 纯净分享版 <b id="appVersionLabel">v1.19.0</b><svg><use href="#i-chevron-down"></use></svg></button>
         <h1>铁路货运<em>学习站</em></h1>
         <p class="hero-sub">按等级、专题、题型练习，支持随机抽题和模拟考试；也可以导入自己的 Word / Excel / PDF 题库。</p>
         <div class="hero-btns">
@@ -4546,11 +4546,11 @@ window.QUIZ = {
   var UNKNOWN_KEY = '?';
 
   function qTypeName(q) {
-    return q && q.t === 3 ? '填空题' : q && q.t === 1 ? '判断题' : q && q.t === 2 ? '多选题' : '单选题';
+    return q && q.t === 4 ? '简答题' : q && q.t === 3 ? '填空题' : q && q.t === 1 ? '判断题' : q && q.t === 2 ? '多选题' : '单选题';
   }
 
   function qTypeShort(q) {
-    return q && q.t === 3 ? '填空' : q && q.t === 1 ? '判断' : q && q.t === 2 ? '多选' : '单选';
+    return q && q.t === 4 ? '简答' : q && q.t === 3 ? '填空' : q && q.t === 1 ? '判断' : q && q.t === 2 ? '多选' : '单选';
   }
 
   function sortAnswerLetters(value) {
@@ -4570,6 +4570,7 @@ window.QUIZ = {
 
   function answerOf(q) {
     if (!q) return '';
+    if (q.t === 4) return String(q.a == null ? '' : q.a);
     if (q.t === 3) return String(q.a == null ? '' : q.a);
     if (q.t === 1) return q.a === 0 ? '√' : '×';
     if (q.t === 2) {
@@ -4630,6 +4631,12 @@ window.QUIZ = {
     if (!q || user == null || user === UNKNOWN_KEY || user === '') return false;
     if (q.t === 3) return fillAnswerMatches(String(user), q.a);
     return String(user) === answerOf(q);
+  }
+
+  // 简答题没有可靠的自动判分：练习中由学生对照参考答案自评，考试交卷时沿用自评结果。
+  function isPracticeAnswerCorrect(q, user, essayOk) {
+    if (q && q.t === 4) return !!(essayOk && essayOk[q.id]);
+    return isAnswerCorrect(q, user);
   }
 
   function partName(p) { return PARTS[p] ? PARTS[p].name : ''; }
@@ -6733,6 +6740,8 @@ window.QUIZ = {
       index: 0,
       answers: {},
       draft: {},
+      essayOk: {},
+      essayPending: {},
       notes: {},
       startTs: now,
       deadline: opts.deadline || null,
@@ -6772,6 +6781,8 @@ window.QUIZ = {
       index: clamp(last.index || 0, 0, ids.length - 1),
       answers: last.answers || {},
       draft: last.draft || {},
+      essayOk: last.essayOk || {},
+      essayPending: last.essayPending || {},
       notes: last.notes || {},
       startTs: last.startTs || Date.now(),
       deadline: last.deadline || null,
@@ -6801,6 +6812,8 @@ window.QUIZ = {
       index: p.index,
       answers: p.answers,
       draft: p.draft || {},
+      essayOk: p.essayOk || {},
+      essayPending: p.essayPending || {},
       notes: p.notes || {},
       startTs: p.startTs,
       deadline: p.deadline,
@@ -6862,7 +6875,7 @@ window.QUIZ = {
         answered++;
         if (p.mode === 'exam') {
           cls += ' is-chosen';
-        } else if (q && isAnswerCorrect(q, chosen)) {
+        } else if (q && isPracticeAnswerCorrect(q, chosen, p.essayOk)) {
           cls += ' is-correct';
           correct++;
         } else {
@@ -7302,7 +7315,11 @@ window.QUIZ = {
     var isExam = p.mode === 'exam';
     $('#examSubmitTop').classList.toggle('hidden', !isExam);
     $('#examSubmit').classList.toggle('hidden', !isExam);
-    $('#keyHint').textContent = q.t === 1
+    $('#keyHint').textContent = q.t === 4
+      ? '写下要点后提交，对照参考答案自评 · Ctrl+Enter 提交 · 0 不会 · ← → 切换'
+      : q.t === 3
+        ? '输入答案后按 Enter 提交 · 0 不会 · ← → 切换'
+      : q.t === 1
       ? '键盘 1 正确 · 2 错误 · 0 不会 · ← → 切换'
       : q.t === 2
         ? '键盘 A–Z 多选 · Enter 确认 · 0 不会 · ← → 切换'
@@ -7327,6 +7344,41 @@ window.QUIZ = {
       ? sortAnswerLetters((p.draft && p.draft[q.id]) || '')
       : '';
     var html = '';
+    if (q.t === 4) {
+      var container4 = $('#qOptions');
+      var typed = chosen && chosen !== UNKNOWN_KEY ? String(chosen) : String((p.draft && p.draft[q.id]) || '');
+      var essaySubmitted = !!(p.essayPending && p.essayPending[q.id]);
+      var hasEssayAnswer = !!(chosen && chosen !== UNKNOWN_KEY);
+      var selfRated = hasEssayAnswer && p.essayOk && Object.prototype.hasOwnProperty.call(p.essayOk, q.id);
+      var selfOk = selfRated && p.essayOk[q.id] === true;
+      var reference = String(answerKey || '').trim();
+      var essayLocked = p.mode !== 'exam' && hasEssayAnswer;
+      var revealReference = hasEssayAnswer || essaySubmitted;
+      container4.className = 'options essay-options';
+      container4.innerHTML =
+        '<div class="v118-essay">' +
+          '<label class="v118-essay-label" for="essayInput">我的作答</label>' +
+          '<textarea id="essayInput" class="v118-essay-input" rows="5" maxlength="4000" placeholder="写下你的思路或要点，提交后对照参考答案自评…"' +
+            (essayLocked ? ' disabled' : '') + '>' + esc(typed) + '</textarea>' +
+          (!essayLocked
+            ? '<div class="v118-essay-actions"><button type="button" class="btn btn-primary" id="essaySubmit">' +
+                (revealReference ? '更新作答并查看参考答案' : '提交作答，查看参考答案') + '</button></div>'
+            : '') +
+          (revealReference
+            ? '<div class="v118-essay-reference"><div class="v118-essay-reference-head">参考答案</div>' +
+                (reference ? '<div class="v118-essay-reference-body">' + esc(reference).replace(/\r?\n/g, '<br>') + '</div>'
+                  : '<div class="v118-essay-reference-body is-empty">这道题暂未提供参考答案，可先记录自己的作答要点。</div>') +
+              '</div>' +
+              '<div class="v118-essay-self">' +
+                '<span class="v118-essay-self-tip">' + (selfRated ? '已自评，可再调整：' : '对照参考答案，这道题你答得怎么样？') + '</span>' +
+                '<button type="button" class="btn btn-soft v118-essay-rate' + (selfRated && selfOk ? ' active' : '') + '" data-essay-self="1"' + (essayLocked ? ' disabled' : '') + '>我答对了</button>' +
+                '<button type="button" class="btn btn-soft v118-essay-rate' + (selfRated && !selfOk ? ' active' : '') + '" data-essay-self="0"' + (essayLocked ? ' disabled' : '') + '>还没答对</button>' +
+              '</div>'
+            : '') +
+        '</div>';
+      document.dispatchEvent(new CustomEvent('rail-v118-rendered', { detail: { q: q } }));
+      return;
+    }
     if (q.t === 3) {
       var fillContainer = $('#qOptions');
       fillContainer.className = 'options fill-options';
@@ -7410,6 +7462,32 @@ window.QUIZ = {
     var p = state.practice;
     var el = $('#qFeedback');
     var chosen = p.answers[q.id];
+    if (q.t === 4) {
+      if (!chosen) {
+        if (p.essayPending && p.essayPending[q.id]) {
+          el.className = 'feedback info';
+          el.innerHTML = '<svg><use href="#i-clock"></use></svg><span>已提交作答，请对照参考答案自评</span>' +
+            '<span class="fb-right">自评后才会计入答题记录</span>';
+        } else {
+          el.className = 'feedback hidden';
+          el.innerHTML = '';
+        }
+        return;
+      }
+      if (chosen === UNKNOWN_KEY) {
+        el.className = 'feedback dontknow';
+        el.innerHTML = '<svg><use href="#i-flag"></use></svg>' +
+          '<span>标记为不会 · 已加入历史记录</span>' +
+          '<span class="fb-right">参考答案：' + esc(answerLabel(q)) + '</span>';
+        return;
+      }
+      var essayOk = !!(p.essayOk && p.essayOk[q.id] === true);
+      el.className = 'feedback ' + (essayOk ? 'ok' : 'bad');
+      el.innerHTML = '<svg><use href="#' + (essayOk ? 'i-check' : 'i-x') + '"></use></svg>' +
+        '<span>自评：' + (essayOk ? '已掌握' : '还没掌握') + '</span>' +
+        '<span class="fb-right">参考答案：' + esc(answerLabel(q)) + '</span>';
+      return;
+    }
     if (!chosen) {
       var pending = q.t === 2 && p.mode !== 'exam'
         ? sortAnswerLetters((p.draft && p.draft[q.id]) || '')
@@ -7448,7 +7526,8 @@ window.QUIZ = {
     var row = $('#dontKnowRow');
     if (!row) return;
     var p = state.practice;
-    var show = !!(p && q && p.mode !== 'exam' && !p.answers[q.id]);
+    var essaySubmitted = !!(p && q && q.t === 4 && p.essayPending && p.essayPending[q.id]);
+    var show = !!(p && q && p.mode !== 'exam' && !p.answers[q.id] && !essaySubmitted);
     row.classList.toggle('hidden', !show);
   }
 
@@ -7543,7 +7622,7 @@ window.QUIZ = {
       var correct = 0, wrong = 0;
       Object.keys(p.answers).forEach(function (id) {
         var q = Q_BY_ID.get(id);
-        if (q && isAnswerCorrect(q, p.answers[id])) correct++; else wrong++;
+        if (q && isPracticeAnswerCorrect(q, p.answers[id], p.essayOk)) correct++; else wrong++;
       });
       el.innerHTML = '<span>第 <b>' + (p.index + 1) + '</b> / ' + p.ids.length + ' 题</span>' +
         '<span class="stat-ok">正确 <b>' + correct + '</b></span>' +
@@ -7610,6 +7689,7 @@ window.QUIZ = {
       key = String(key == null ? '' : key).trim();
       if (!key) return;
     }
+    if (q.t === 4 && key !== '?') return;
     if (q.t === 2) {
       if (key !== UNKNOWN_KEY && !fromMultiConfirm) return;
       if (key !== UNKNOWN_KEY && p.mode === 'exam') return;
@@ -7622,6 +7702,8 @@ window.QUIZ = {
     }
     p.answers[q.id] = key;
     if (p.draft && p.draft[q.id]) delete p.draft[q.id];
+    if (p.essayPending) delete p.essayPending[q.id];
+    if (p.essayOk) delete p.essayOk[q.id];
 
     if (p.mode === 'exam') {
       renderOptions(q);
@@ -7682,6 +7764,8 @@ window.QUIZ = {
     }
     delete p.answers[q.id];
     if (p.draft) delete p.draft[q.id];
+    if (p.essayOk) delete p.essayOk[q.id];
+    if (p.essayPending) delete p.essayPending[q.id];
     var active = document.activeElement;
     if (active && /^(INPUT|TEXTAREA|SELECT)$/.test(active.tagName) && typeof active.blur === 'function') active.blur();
     renderPractice();
@@ -7734,6 +7818,76 @@ window.QUIZ = {
     var draft = sortAnswerLetters((p.draft && p.draft[q.id]) || '');
     if (!draft) return;
     choose(draft, true);
+  }
+
+  function submitEssay() {
+    var p = state.practice;
+    var q = currentQuestion();
+    if (!p || !q || p.finished || q.t !== 4) return;
+    if (p.mode !== 'exam' && p.answers[q.id]) return;
+    var input = $('#essayInput');
+    var text = String(input ? input.value : ((p.draft && p.draft[q.id]) || '')).replace(/\r\n?/g, '\n').trim();
+    if (!text) {
+      toast('请先写下作答要点，再查看参考答案');
+      if (input) input.focus();
+      return;
+    }
+    if (!p.draft) p.draft = {};
+    p.draft[q.id] = text;
+    if (p.mode === 'exam') {
+      delete p.answers[q.id];
+      if (p.essayOk) delete p.essayOk[q.id];
+    }
+    if (!p.essayPending) p.essayPending = {};
+    p.essayPending[q.id] = true;
+    renderOptions(q);
+    renderFeedback(q);
+    renderExplanation(q);
+    renderDontKnow(q);
+    renderMultiConfirm(q);
+    renderPracticeStats();
+    updatePalette();
+    saveLast();
+  }
+
+  function rateEssay(ok) {
+    var p = state.practice;
+    var q = currentQuestion();
+    if (!p || !q || p.finished || q.t !== 4 || (p.mode !== 'exam' && p.answers[q.id])) return;
+    var text = String((p.draft && p.draft[q.id]) || '').replace(/\r\n?/g, '\n').trim();
+    if (!text || (p.mode !== 'exam' && !(p.essayPending && p.essayPending[q.id]))) return;
+    p.answers[q.id] = text;
+    if (!p.essayOk) p.essayOk = {};
+    p.essayOk[q.id] = !!ok;
+    if (p.essayPending) delete p.essayPending[q.id];
+
+    if (p.mode === 'exam') {
+      renderOptions(q);
+      renderFeedback(q);
+      renderExplanation(q);
+      renderMultiConfirm(q);
+      renderPracticeStats();
+      updatePalette();
+      saveLast();
+      return;
+    }
+
+    recordAnswer(q, text, !!ok);
+    commitNote(q.id);
+    renderOptions(q);
+    renderFeedback(q);
+    renderExplanation(q);
+    renderDontKnow(q);
+    renderMultiConfirm(q);
+    renderPracticeStats();
+    updatePalette();
+    var retryBtnAfterAnswer = $('#retryQuestionBtn');
+    if (retryBtnAfterAnswer) retryBtnAfterAnswer.classList.toggle('hidden', p.mode === 'exam' || !p.answers[q.id]);
+    saveLast();
+    updateNavBadges();
+    if (!ok && window.RailAI && typeof window.RailAI.autoExplain === 'function') {
+      window.RailAI.autoExplain({ qid: q.id, chosen: text });
+    }
   }
 
   function recordAnswer(q, key, ok, skipSave) {
@@ -7856,7 +8010,7 @@ window.QUIZ = {
       var q = Q_BY_ID.get(id);
       if (!chosen) { wrongIds.push(id); return; }
       answered++;
-      if (q && isAnswerCorrect(q, chosen)) correct++;
+      if (q && isPracticeAnswerCorrect(q, chosen, p.essayOk)) correct++;
       else wrongIds.push(id);
     });
     if (status === 'paused' && answered === 0) return;
@@ -7868,6 +8022,8 @@ window.QUIZ = {
       index: p.index || 0,
       answers: Object.assign({}, p.answers || {}),
       draft: Object.assign({}, p.draft || {}),
+      essayOk: Object.assign({}, p.essayOk || {}),
+      essayPending: Object.assign({}, p.essayPending || {}),
       notes: Object.assign({}, p.notes || {}),
       startTs: p.startTs || Date.now(),
       endTs: Date.now(),
@@ -7901,6 +8057,8 @@ window.QUIZ = {
       index: clamp(rec.index || 0, 0, ids.length - 1),
       answers: Object.assign({}, rec.answers || {}),
       draft: Object.assign({}, rec.draft || {}),
+      essayOk: Object.assign({}, rec.essayOk || {}),
+      essayPending: Object.assign({}, rec.essayPending || {}),
       notes: Object.assign({}, rec.notes || {}),
       startTs: rec.startTs || Date.now(),
       deadline: null,
@@ -8030,7 +8188,7 @@ window.QUIZ = {
         return;
       }
       answered++;
-      if (q && isAnswerCorrect(q, chosen)) correct++;
+      if (q && isPracticeAnswerCorrect(q, chosen, p.essayOk)) correct++;
       else wrongIds.push(id);
     });
     var elapsed = p.mode === 'exam' && p.durationMs
@@ -8048,7 +8206,8 @@ window.QUIZ = {
       wrongIds: wrongIds,
       elapsed: Math.max(0, elapsed),
       ids: p.ids.slice(),
-      answers: Object.assign({}, p.answers)
+      answers: Object.assign({}, p.answers),
+      essayOk: Object.assign({}, p.essayOk || {})
     };
   }
 
@@ -8089,7 +8248,7 @@ window.QUIZ = {
       var q = Q_BY_ID.get(id);
       if (!q) return;
       commitNote(id, true);
-      recordAnswer(q, p.answers[id], isAnswerCorrect(q, p.answers[id]), true);
+      recordAnswer(q, p.answers[id], isPracticeAnswerCorrect(q, p.answers[id], p.essayOk), true);
     });
     p.finished = true;
     stopTimer();
@@ -8180,7 +8339,7 @@ window.QUIZ = {
           (chosen === UNKNOWN_KEY ? '<span class="tag tag-dontknow">不会</span>' : '') + '</div>' +
         '<p>' + esc(q.stem) + '</p>' +
         '<div class="r-ans"><span class="mine">你的答案：' + esc(chosen ? chosenLabel(q, chosen) : '未作答') + '</span>' +
-          '<span class="right">正确答案：' + esc(answerLabel(q)) + '</span></div>' +
+          '<span class="right">' + (q.t === 4 ? '参考答案：' : '正确答案：') + esc(answerLabel(q)) + '</span></div>' +
       '</div>';
     }).join('');
     var listHeading = r.wrong && r.unanswered ? '本轮错题与未答' : r.unanswered ? '本轮未答' : '本轮错题';
@@ -8199,7 +8358,7 @@ window.QUIZ = {
       if (!state.wrongHistoryIds.has(rec.id)) return;
       Object.keys(rec.answers || {}).forEach(function (qid) {
         var q = Q_BY_ID.get(qid);
-        if (q && !isAnswerCorrect(q, rec.answers[qid])) set[qid] = true;
+        if (q && !isPracticeAnswerCorrect(q, rec.answers[qid], rec.essayOk)) set[qid] = true;
       });
     });
     return set;
@@ -8231,7 +8390,7 @@ window.QUIZ = {
       '<div class="wrong-record-list">' + store.history.map(function (rec) {
         var wrongCount = Object.keys(rec.answers || {}).filter(function (qid) {
           var q = Q_BY_ID.get(qid);
-          return q && !isAnswerCorrect(q, rec.answers[qid]);
+          return q && !isPracticeAnswerCorrect(q, rec.answers[qid], rec.essayOk);
         }).length;
         return '<label class="wrong-record-item"><input type="checkbox" value="' + esc(rec.id) + '"' + (picked.has(rec.id) ? ' checked' : '') + '>' +
           '<span><strong>' + esc(rec.title || '练习') + '</strong><small>' + esc(historyTime(rec.endTs)) + ' · ' + (rec.total || 0) + ' 题 · 错 ' + wrongCount + ' 题</small></span></label>';
@@ -9622,7 +9781,7 @@ window.QUIZ = {
 
   function importAnswerFor(type, raw, options) {
     var s = String(raw == null ? '' : raw).trim();
-    if (type === 3) return s.replace(/^(?:参考答案|正确答案|答案)\s*[:：]?\s*/, '').trim();
+    if (type === 3 || type === 4) return s.replace(/^(?:参考答案|正确答案|答案)\s*[:：]?\s*/, '').trim();
     var compact = s.replace(/[\s.、．)）:：]/g, '');
     if (type === 1) {
       var judge = compactAnswerText(s);
@@ -9639,6 +9798,10 @@ window.QUIZ = {
     return idxs.length ? idxs[0] : -1;
   }
 
+  function isEssayTypeText(value) {
+    return /简答题?|问答题?|论述题?|主观题?|名词解释|概念题|案例分析/.test(String(value || ''));
+  }
+
   function makeImportedQuestion(raw) {
     var stem = String(raw.stem || '').replace(/\s+/g, ' ').trim();
     if (!stem) return null;
@@ -9647,7 +9810,8 @@ window.QUIZ = {
     var type = null;
     if (/多选|多项|不定项/.test(typeText)) type = 2;
     else if (/判断/.test(typeText)) type = 1;
-    else if (/填空|简答|问答|主观|文本/.test(typeText)) type = 3;
+    else if (isEssayTypeText(typeText)) type = 4;
+    else if (/填空|文本/.test(typeText)) type = 3;
     else if (/单选|选择|单项/.test(typeText)) type = 0;
     var judgeCompact = compactAnswerText(raw.answer);
     var judgeAnswer = /^(正确|错误|对|错|是|否|√|✓|×|✕|TRUE|FALSE|T|F|YES|NO|Y|N|1|0)$/.test(judgeCompact) ||
@@ -9667,6 +9831,10 @@ window.QUIZ = {
     var explanation = String(raw.explanation || '').trim();
     var module = String(raw.module || '').trim();
     if (type === 1) options = [];
+    if (type === 4) {
+      // 简答题允许暂不填写参考答案，学生仍可先写下自己的作答要点。
+      return { t: 4, stem: stem, opts: [], a: importAnswerFor(4, raw.answer, []), explanation: explanation, module: module };
+    }
     if (type === 3) {
       var fillAnswer = importAnswerFor(3, raw.answer, []);
       if (!fillAnswer) return null;
@@ -9695,7 +9863,9 @@ window.QUIZ = {
     if (!lines.length) return null;
     lines[0] = lines[0].replace(/^\s*(?:第\s*)?\d+\s*[.、．)）]\s*/, '');
     var stem = [], options = [], answer = '', type = fallbackType || '', explanation = '', module = '';
-    var inlineType = lines[0].match(/^(?:[【\[（(]\s*(单项选择题|多项选择题|不定项选择题|单选题|多选题|判断题|填空题|单选|多选|判断|填空)\s*[】\]）)]|(单项选择题|多项选择题|不定项选择题|单选题|多选题|判断题|填空题|单选|多选|判断|填空)\s*[:：.．、])\s*/);
+    var explanationExplicit = false;
+    var typeWords = '单项选择题|多项选择题|不定项选择题|单选题|多选题|判断题|填空题|简答题|问答题|论述题|主观题|名词解释|单选|多选|判断|填空|简答|问答|论述|主观';
+    var inlineType = lines[0].match(new RegExp('^(?:[【\\[（(]\\s*(' + typeWords + ')\\s*[】\\]）)]|(' + typeWords + ')\\s*[:：.．、])\\s*'));
     if (inlineType) {
       type = inlineType[1] || inlineType[2] || type;
       lines[0] = lines[0].replace(inlineType[0], '');
@@ -9715,14 +9885,15 @@ window.QUIZ = {
         if (inlineExp) {
           answer = inlineExp[1];
           explanation = inlineExp[2];
+          explanationExplicit = true;
         } else {
           answer = ansText;
         }
         continue;
       }
       var expM = line.match(/^(?:【\s*(?:解析|答案解析|试题解析|分析|说明|笔记)\s*】|(?:解析|答案解析|试题解析|分析|说明|笔记))\s*[:：]?\s*(.*)$/);
-      if (expM) { explanation = expM[1]; continue; }
-      var anyType = line.match(/[（(【\[]\s*(单项选择题|多项选择题|不定项选择题|单选题|多选题|判断题|填空题|单选|多选|判断|填空)\s*[）)】\]]/);
+      if (expM) { explanation = expM[1]; explanationExplicit = true; continue; }
+      var anyType = line.match(new RegExp('[（(【\\[]\\s*(' + typeWords + ')\\s*[）)】\\]]'));
       if (anyType) {
         if (!type) type = anyType[1];
         line = line.replace(anyType[0], '').trim();
@@ -9738,9 +9909,10 @@ window.QUIZ = {
       if (optM) { options.push(optM[2]); continue; }
       if (!answer && !options.length) stem.push(line);
       else if (!answer) options[options.length - 1] += ' ' + line;
+      else if (isEssayTypeText(type) && !explanationExplicit) answer += (answer ? '\n' : '') + line;
       else explanation += (explanation ? '\n' : '') + line;
     }
-    if (!answer) return null;
+    if (!answer && !isEssayTypeText(type)) return null;
     return makeImportedQuestion({ stem: stem.join(' '), options: options, answer: answer, type: type, explanation: explanation, module: module });
   }
 
@@ -9760,8 +9932,9 @@ window.QUIZ = {
     function sectionType(line) {
       var t = line.trim();
       if (!t) return '';
-      var m = t.match(/^(?:[一二三四五六七八九十]+[、.．]\s*)?(单项选择题|多项选择题|不定项选择题|单选题|多选题|判断题|填空题|选择题)(?:\s*[（(][^）)]*[)）])?\s*$/);
+      var m = t.match(/^(?:[一二三四五六七八九十]+[、.．]\s*)?(单项选择题|多项选择题|不定项选择题|单选题|多选题|判断题|填空题|简答题|问答题|论述题|主观题|名词解释|选择题)(?:\s*[（(][^）)]*[)）])?\s*$/);
       if (!m) return '';
+      if (isEssayTypeText(t)) return '简答题';
       if (/判断/.test(t)) return '判断题';
       if (/多选|多项|不定项/.test(t)) return '多选题';
       if (/填空/.test(t)) return '填空题';
@@ -10678,6 +10851,9 @@ window.QUIZ = {
     }
 
     function answerControlHTML(q, type, selectedLetters) {
+      if (type === 4) {
+        return '<textarea id="bankEditAnswer" class="bank-edit-fill-answer" rows="3" placeholder="输入参考答案（可留空，之后可在练习中自评）">' + esc(q.t === 4 && q.a != null ? String(q.a) : '') + '</textarea>';
+      }
       if (type === 3) {
         return '<input id="bankEditAnswer" class="bank-edit-fill-answer" type="text" autocomplete="off" placeholder="输入填空题答案；多个空用；分隔" value="' + esc(q.t === 3 && q.a != null ? String(q.a) : '') + '">';
       }
@@ -10727,15 +10903,15 @@ window.QUIZ = {
         '<div class="bank-edit-form-head"><strong>编辑第 ' + q.n + ' 题</strong><span>修改后点保存</span></div>' +
         '<div class="bank-edit-grid">' +
           '<label>题号<input id="bankEditQNo" type="number" min="1" value="' + q.n + '"></label>' +
-          '<label>题型<select id="bankEditQType"><option value="0"' + (q.t === 0 ? ' selected' : '') + '>单选题</option><option value="2"' + (q.t === 2 ? ' selected' : '') + '>多选题</option><option value="1"' + (q.t === 1 ? ' selected' : '') + '>判断题</option><option value="3"' + (q.t === 3 ? ' selected' : '') + '>填空题</option></select></label>' +
+          '<label>题型<select id="bankEditQType"><option value="0"' + (q.t === 0 ? ' selected' : '') + '>单选题</option><option value="2"' + (q.t === 2 ? ' selected' : '') + '>多选题</option><option value="1"' + (q.t === 1 ? ' selected' : '') + '>判断题</option><option value="3"' + (q.t === 3 ? ' selected' : '') + '>填空题</option><option value="4"' + (q.t === 4 ? ' selected' : '') + '>简答题</option></select></label>' +
         '</div>' +
         '<label class="bank-edit-field">题干<textarea id="bankEditStem" rows="4">' + esc(q.stem || '') + '</textarea></label>' +
         '<label class="bank-edit-field">知识点模块<input id="bankEditModule" type="text" maxlength="60" placeholder="可选，例如：接发列车" value="' + esc(q.module || '') + '"></label>' +
-        '<div class="bank-edit-options' + (q.t === 1 || q.t === 3 ? ' hidden' : '') + '" id="bankEditOptions">' +
+        '<div class="bank-edit-options' + (q.t === 1 || q.t === 3 || q.t === 4 ? ' hidden' : '') + '" id="bankEditOptions">' +
           '<div class="bank-edit-opt-grid" id="bankEditOptGrid">' + optionRowsHTML(opts.slice(0, editor.optCount)) + '</div>' +
           '<button type="button" class="btn btn-soft btn-sm" id="bankEditAddOpt"' + (editor.optCount >= ANSWER_LETTERS.length ? ' disabled' : '') + '>+ 添加选项</button>' +
         '</div>' +
-        '<div class="bank-edit-field">正确答案<div id="bankEditAnswerBox">' + answerControlHTML(q, q.t) + '</div></div>' +
+        '<div class="bank-edit-field">' + (q.t === 4 ? '参考答案' : '正确答案') + '<div id="bankEditAnswerBox">' + answerControlHTML(q, q.t) + '</div></div>' +
         '<label class="bank-edit-field">解析<textarea id="bankEditExplanation" rows="4">' + esc(q.explanation || '') + '</textarea></label>' +
         '<div class="bank-edit-actions"><span>题干或解析改动会清除对应的旧高亮</span><button type="button" class="btn btn-primary" id="bankEditSave">保存修改</button></div>';
 
@@ -10752,7 +10928,7 @@ window.QUIZ = {
       });
       $('#bankEditQType').addEventListener('change', function () {
         var type = Number(this.value);
-        $('#bankEditOptions').classList.toggle('hidden', type === 1 || type === 3);
+        $('#bankEditOptions').classList.toggle('hidden', type === 1 || type === 3 || type === 4);
         $('#bankEditAnswerBox').innerHTML = answerControlHTML(q, type);
       });
       $('#bankEditSave').addEventListener('click', function () {
@@ -10762,7 +10938,11 @@ window.QUIZ = {
         var module = String($('#bankEditModule').value || '').replace(/\s+/g, ' ').trim();
         var explanation = String($('#bankEditExplanation').value || '').replace(/\r\n?/g, '\n').trim();
         if (!stem) { toast('题干不能为空', 'bad'); return; }
-        if (type === 3) {
+        if (type === 4) {
+          q.t = 4;
+          q.opts = [];
+          q.a = String($('#bankEditAnswer').value || '').replace(/\r\n?/g, '\n').trim();
+        } else if (type === 3) {
           var fillAnswer = String($('#bankEditAnswer').value || '').trim();
           if (!fillAnswer) { toast('填空题答案不能为空', 'bad'); return; }
           q.t = 3;
@@ -11119,7 +11299,7 @@ window.QUIZ = {
       var selectedTags = Array.from(b.tags);
       return {
         levels: Array.from(b.levels).sort().map(function (i) { return PARTS[i].name; }),
-        types: Array.from(b.types).sort().map(function (t) { return t === 1 ? '判断题' : t === 2 ? '多选题' : '单选题'; }),
+        types: Array.from(b.types).sort().map(function (t) { return t === 4 ? '简答题' : t === 3 ? '填空题' : t === 1 ? '判断题' : t === 2 ? '多选题' : '单选题'; }),
         cats: [],
         default: selectedTags.filter(isDefaultTag),
         custom: selectedTags.filter(function (t) { return !isDefaultTag(t); }),
@@ -11731,7 +11911,7 @@ window.QUIZ = {
     var qids = Object.keys(answers);
     qids.forEach(function (qid) {
       var q = Q_BY_ID.get(qid);
-      var ok = q && isAnswerCorrect(q, answers[qid]);
+      var ok = q && isPracticeAnswerCorrect(q, answers[qid], rec.essayOk);
       var stat = store.answered && store.answered[qid];
       if (stat) {
         stat.n = Math.max(0, (Number(stat.n) || 0) - 1);
@@ -12097,7 +12277,7 @@ window.QUIZ = {
       { t: 1, name: '判断题' }
     ];
     function examTypeOf(q) {
-      return q.t === 3 ? 3 : (q.t === 1 ? 1 : (q.t === 2 ? 2 : 0));
+      return q.t === 4 ? 4 : (q.t === 3 ? 3 : (q.t === 1 ? 1 : (q.t === 2 ? 2 : 0)));
     }
     function uniqueQuestions(list) {
       var seen = Object.create(null);
@@ -12131,7 +12311,7 @@ window.QUIZ = {
     }
     function typeCounts(list) {
       var c = { 0: 0, 1: 0, 2: 0 };
-      (list || []).forEach(function (q) { c[examTypeOf(q)] += 1; });
+      (list || []).forEach(function (q) { var k = examTypeOf(q); if (c[k] != null) c[k] += 1; });
       return c;
     }
 
@@ -12151,7 +12331,8 @@ window.QUIZ = {
         b.questions.forEach(function (q) {
           if (seen[q.id]) return;
           seen[q.id] = true;
-          pools[examTypeOf(q)].push(q);
+          var examType = examTypeOf(q);
+          if (pools[examType]) pools[examType].push(q);
         });
       });
       return pools;
@@ -12457,8 +12638,18 @@ window.QUIZ = {
     applyQuestionScale();
   }
 
-  var APP_VERSION = 'v1.18.0';
+  var APP_VERSION = 'v1.19.0';
   var CHANGELOG = [
+    {
+      version: 'v1.19.0',
+      round: 22,
+      changes: [
+        '新增简答题题型：导入时识别「简答题 / 简答 / 问答 / 论述」等标题与题型列；刷题页提供多行作答框，提交后对照可选参考答案自行判断“我答对了 / 还没答对”，再计入正确率、错题与复习计划；考试中可交卷后自评，支持保存草稿、续做和多端同步',
+        '安装到桌面后更新更可靠：Service Worker 改为页面与样式、脚本等资源全部网络优先，联网刷新即取新版，断网回退到本机缓存；新版本安装后自动接管并清理旧缓存，避免新页面配旧脚本',
+        '调整首页「智能复习计划」模块的左右宽度，使其与上方蓝色主视觉和下方题库区对齐；同时提升模块绘制层级，避免顶部被上方阴影压暗',
+        '自动化回归扩充到 39 项并新增真实 HTTP + Service Worker 的发布更新测试；更新简答题、刷新更新和排版的 README 说明'
+      ]
+    },
     {
       version: 'v1.18.0',
       round: 21,
@@ -13055,6 +13246,15 @@ window.QUIZ = {
 
     $('#exitPractice').addEventListener('click', function () { navigate('home'); });
     $('#qOptions').addEventListener('click', function (e) {
+      if (e.target.closest('#essaySubmit')) {
+        submitEssay();
+        return;
+      }
+      var essaySelf = e.target.closest('[data-essay-self]');
+      if (essaySelf) {
+        rateEssay(essaySelf.dataset.essaySelf === '1');
+        return;
+      }
       if (e.target.closest('#fillBlankSubmit')) {
         var fillInput = document.getElementById('fillBlankInput');
         if (fillInput) choose(fillInput.value);
@@ -13065,6 +13265,29 @@ window.QUIZ = {
       var q = currentQuestion();
       if (q && q.t === 2) toggleMulti(b.dataset.key);
       else choose(b.dataset.key);
+    });
+    $('#qOptions').addEventListener('input', function (e) {
+      if (e.target && e.target.id === 'essayInput') {
+        var p = state.practice;
+        var q = currentQuestion();
+        if (!p || !q || q.t !== 4 || (p.mode !== 'exam' && p.answers[q.id])) return;
+        if (!p.draft) p.draft = {};
+        if (e.target.value) p.draft[q.id] = e.target.value;
+        else delete p.draft[q.id];
+        saveLast();
+      }
+    });
+    $('#qOptions').addEventListener('keydown', function (e) {
+      if (!e.target) return;
+      if (e.target.id === 'essayInput' && e.key === 'Enter' && (e.ctrlKey || e.metaKey)) {
+        e.preventDefault();
+        submitEssay();
+        return;
+      }
+      if (e.target.id === 'fillBlankInput' && e.key === 'Enter') {
+        e.preventDefault();
+        choose(e.target.value);
+      }
     });
     $('#multiConfirmBtn').addEventListener('click', confirmMulti);
     $('#dontKnowBtn').addEventListener('click', markUnknown);
@@ -13598,12 +13821,6 @@ window.QUIZ = {
     }
   }
 
-  if ('serviceWorker' in navigator && (location.protocol === 'http:' || location.protocol === 'https:')) {
-    window.addEventListener('load', function () {
-      navigator.serviceWorker.register('sw.js').catch(function () {});
-    });
-  }
-
   window.RailApp = {
     getQuestion: function (id) { return Q_BY_ID.get(id) || null; },
     getCurrentQuestion: function () { return currentQuestion(); },
@@ -13786,7 +14003,7 @@ window.QUIZ = {
   var ANSWER_LETTERS = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ'.split('');
 
   function qTypeName(q) {
-    return q && q.t === 3 ? '填空题' : q && q.t === 1 ? '判断题' : q && q.t === 2 ? '多选题' : '单选题';
+    return q && q.t === 4 ? '简答题' : q && q.t === 3 ? '填空题' : q && q.t === 1 ? '判断题' : q && q.t === 2 ? '多选题' : '单选题';
   }
 
   function sortAnswerLetters(value) {
@@ -14537,6 +14754,7 @@ window.QUIZ = {
 
   function answerKey(q) {
     if (!q) return '';
+    if (q.t === 4 || q.t === 3) return String(q.a == null ? '' : q.a);
     if (q.t === 2) return sortAnswerLetters((Array.isArray(q.a) ? q.a : [q.a]).map(function (i) {
       return ANSWER_LETTERS[i] || '';
     }).join(''));
@@ -14546,6 +14764,7 @@ window.QUIZ = {
 
   function answerLabel(q) {
     if (!q) return '';
+    if (q.t === 4 || q.t === 3) return String(q.a == null ? '' : q.a);
     if (q.t === 2) return answerKey(q).split('').join('、');
     if (q.t === 0) return ANSWER_LETTERS[q.a] || '';
     return q.a === 0 ? '√ 正确' : '× 错误';
@@ -14569,14 +14788,17 @@ window.QUIZ = {
     lines.push('题号：第 ' + (q.n == null ? '?' : q.n) + ' 题');
     lines.push('题型：' + qType(q));
     lines.push('题干：' + String(q.stem || '').trim());
-    if (q.t !== 1 && q.opts && q.opts.length) {
+    if (q.t === 4 || q.t === 3) {
+      lines.push((q.t === 4 ? '参考答案：' : '填空题答案：') + String(q.a == null ? '' : q.a));
+    } else if (q.t !== 1 && q.opts && q.opts.length) {
       q.opts.forEach(function (opt, i) {
         lines.push(ANSWER_LETTERS[i] + '. ' + opt);
       });
+      lines.push('题库答案：' + answerLabel(q));
     } else {
       lines.push('选项：A. 正确　B. 错误');
+      lines.push('题库答案：' + answerLabel(q));
     }
-    lines.push('题库答案：' + answerLabel(q));
     lines.push('用户作答：' + chosenLabel(q, state.currentChosen));
     return lines.join('\n');
   }
@@ -17016,7 +17238,7 @@ window.QUIZ = {
 })();
 
 </script>
-<script src="v118.js"></script>
-<script src="v118-ai.js"></script>
+<script src="v118.js?v=1.19.0"></script>
+<script src="v118-ai.js?v=1.19.0"></script>
 </body>
 </html>
