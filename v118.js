@@ -162,7 +162,10 @@
   function startReview(ids, title) {
     ids = (ids || []).filter(function (id) { return B.Q_BY_ID.has(id); });
     if (!ids.length) { B.toast('暂时没有可练习的题目'); return; }
-    try { if (window.RailAI && window.RailAI.close) window.RailAI.close(); } catch (e) {}
+    try {
+      if (window.RailAI && window.RailAI.detach) window.RailAI.detach();
+      else if (window.RailAI && window.RailAI.close) window.RailAI.close();
+    } catch (e) {}
     B.startSession({ mode: 'bank', ids: ids, title: title || '今日复习' });
   }
   function modulePractice(name) {
