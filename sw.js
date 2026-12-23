@@ -1,15 +1,21 @@
-/* 铁路货运学习站 Service Worker — 离线缓存 */
-const CACHE = 'railway-study-v1.18.0';
+/* 铁路货运学习站 Service Worker — 离线缓存 + 刷新即更新 */
+const CACHE_PREFIX = 'railway-study-';
+const APP_ASSET_VERSION = '1.19.0';
+const CACHE = CACHE_PREFIX + 'v' + APP_ASSET_VERSION;
+const VERSIONED_ASSETS = [
+  './v118.css?v=' + APP_ASSET_VERSION,
+  './v118.js?v=' + APP_ASSET_VERSION,
+  './v118-ai.js?v=' + APP_ASSET_VERSION
+];
 const CORE = [
   './',
   './index.html',
-  './v118.css',
-  './v118.js',
-  './v118-ai.js',
+  ...VERSIONED_ASSETS,
   './manifest.webmanifest',
   './icon-192.png',
   './icon-512.png'
 ];
+const STATIC_NAMES = ['v118.css', 'v118.js', 'v118-ai.js', 'manifest.webmanifest', 'icon-192.png', 'icon-512.png'];
 
 self.addEventListener('install', (event) => {
   event.waitUntil(
@@ -22,10 +28,16 @@ self.addEventListener('install', (event) => {
 self.addEventListener('activate', (event) => {
   event.waitUntil(
     caches.keys()
-      .then((keys) => Promise.all(keys.filter((k) => k.startsWith('railway-study-') && k !== CACHE).map((k) => caches.delete(k))))
+      .then((keys) => Promise.all(keys.filter((k) => k.startsWith(CACHE_PREFIX) && k !== CACHE).map((k) => caches.delete(k))))
       .then(() => self.clients.claim())
   );
 });
+
+function cachePut(request, response) {
+  if (!response || !response.ok) return;
+  const copy = response.clone();
+  caches.open(CACHE).then((cache) => cache.put(request, copy)).catch(() => {});
+}
 
 self.addEventListener('fetch', (event) => {
   const req = event.request;
@@ -33,35 +45,31 @@ self.addEventListener('fetch', (event) => {
   const url = new URL(req.url);
   if (url.origin !== self.location.origin) return; // AI / GitHub API calls go straight to the network.
 
-  // Pages: network first so updates arrive promptly, cached page when offline.
-  if (req.mode === 'navigate' || req.destination === 'document') {
-    event.respondWith(
-      fetch(req, { cache: 'no-cache' })
-        .then((res) => {
-          if (res && res.ok) {
-            const copy = res.clone();
-            caches.open(CACHE).then((cache) => cache.put('./index.html', copy)).catch(() => {});
-          }
-          return res;
-        })
-        .catch(() => caches.match('./index.html').then((hit) => hit || caches.match('./')))
-    );
-    return;
-  }
-
-  // Static same-origin resources (CSS / JS / icons / manifest): cache first.
-  if (CORE.some((p) => url.pathname.endsWith(p.replace(/^\.\//, ''))) || url.pathname.endsWith('/')) {
-    event.respondWith(
-      caches.match(req).then((hit) => {
-        if (hit) return hit;
-        return fetch(req).then((res) => {
-          if (res && res.ok) {
-            const copy = res.clone();
-            caches.open(CACHE).then((cache) => cache.put(req, copy)).catch(() => {});
-          }
-          return res;
-        }).catch(() => caches.match('./index.html'));
+  // 页面与同源静态资源都走 network-first：在线刷新即可拿到新版本，
+  // 断网时再回退到当前版本缓存，避免新 HTML 配旧 CSS/JS 的错位。
+  const isDocument = req.mode === 'navigate' || req.destination === 'document';
+  const isStatic = STATIC_NAMES.some((name) => url.pathname.endsWith('/' + name));
+  if (!isDocument && !isStatic) return;
+  // 导航请求的 Request.mode 是 navigate，不能带着非空 init 重新 fetch；
+  // 用 URL 新建普通请求，确保在线刷新真的绕过旧缓存。
+  const networkFetch = isDocument
+    ? fetch(req.url, { cache: 'no-cache', credentials: 'same-origin' })
+    : fetch(req, { cache: 'no-cache' });
+  event.respondWith(
+    networkFetch
+      .then((res) => {
+        if (isDocument && res && res.ok) {
+          const copy = res.clone();
+          caches.open(CACHE).then((cache) => cache.put('./index.html', copy)).catch(() => {});
+        } else if (isStatic) {
+          cachePut(req, res);
+        }
+        return res;
       })
-    );
-  }
+      .catch(() => caches.match(req).then((hit) => {
+        if (hit) return hit;
+        if (isDocument) return caches.match('./index.html').then((page) => page || caches.match('./'));
+        return undefined;
+      }))
+  );
 });
