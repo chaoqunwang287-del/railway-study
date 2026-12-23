@@ -603,6 +603,7 @@ h1, h2, h3, h4, p { margin: 0; }
 #setupPanel { scroll-margin-top: 82px; }
 .initial-edition .hero.initial-empty-hero { grid-template-columns: 1fr; }
 .initial-edition #setupPanel .setup-controls,
+.initial-edition #setupPanel .chapter-head,
 .initial-edition #setupPanel .chapter-grid,
 .initial-edition #setupPanel .setup-footer { display: none; }
 .initial-edition #setupPanel .level-grid { margin-top: 14px; }
@@ -3029,11 +3030,15 @@ body.rail-ai-drawer-open .rail-ai-fab { opacity: 0; pointer-events: none; transf
 }
 .ai-answer-main { display: flex; align-items: center; gap: 10px; }
 .ai-answer-letter {
-  width: 38px;
+  min-width: 38px;
   height: 38px;
   flex: none;
-  display: grid;
-  place-items: center;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 3px;
+  padding: 0 8px;
+  white-space: nowrap;
   border-radius: 10px;
   color: #fff;
   background: linear-gradient(135deg, var(--brand), var(--brand-2));
@@ -3041,6 +3046,8 @@ body.rail-ai-drawer-open .rail-ai-fab { opacity: 0; pointer-events: none; transf
   font-weight: 900;
   line-height: 1;
 }
+.ai-answer-letter.is-multi { padding: 0 9px; gap: 4px; border-radius: 11px; font-size: 17px; }
+.ai-answer-letter i { display: block; font-style: normal; }
 .ai-answer-copy { min-width: 0; }
 .ai-answer-name { color: var(--brand-ink); font-size: 14px; font-weight: 800; line-height: 1.45; }
 .ai-answer-hint { margin-top: 2px; color: var(--muted); font-size: 9.5px; }
@@ -3178,7 +3185,8 @@ body.rail-ai-drawer-open .rail-ai-fab { opacity: 0; pointer-events: none; transf
 
 @media (max-width: 640px) {
   .ai-answer-grid, .ai-tip-grid { grid-template-columns: 1fr; }
-  .ai-answer-letter { width: 34px; height: 34px; font-size: 18px; }
+  .ai-answer-letter { min-width: 34px; height: 34px; padding: 0 7px; font-size: 18px; }
+  .ai-answer-letter.is-multi { gap: 3px; padding: 0 8px; font-size: 16px; }
   .ai-answer-name { font-size: 13.5px; }
   .ai-panel, .ai-tip { padding: 9px 10px; }
   .ai-source span { max-width: 190px; }
@@ -3397,7 +3405,7 @@ html[data-theme="dark"] #favBtn.active { color: #fbc84a; border-color: rgba(245,
   <section class="view view-home" id="view-home">
     <div class="hero">
       <div class="hero-main">
-        <button type="button" class="hero-badge version-badge" id="versionBtn" title="查看版本更新日志"><span class="pulse-dot"></span> 2026 版 · 纯净分享版 <b id="appVersionLabel">v1.17.1</b><svg><use href="#i-chevron-down"></use></svg></button>
+        <button type="button" class="hero-badge version-badge" id="versionBtn" title="查看版本更新日志"><span class="pulse-dot"></span> 2026 版 · 纯净分享版 <b id="appVersionLabel">v1.17.2</b><svg><use href="#i-chevron-down"></use></svg></button>
         <h1>铁路货运<em>学习站</em></h1>
         <p class="hero-sub">按等级、专题、题型练习，支持随机抽题和模拟考试；也可以导入自己的 Word / Excel / PDF 题库。</p>
         <div class="hero-btns">
@@ -12317,8 +12325,17 @@ window.QUIZ = {
     applyQuestionScale();
   }
 
-  var APP_VERSION = 'v1.17.1';
+  var APP_VERSION = 'v1.17.2';
   var CHANGELOG = [
+    {
+      version: 'v1.17.2',
+      round: 20,
+      changes: [
+        '修复 AI 解析“正确答案”多选徽章挤压：多个选项不再挤在固定方块里换行重叠，改为字母分开排列、宽度自适应；缺少补充说明时显示“选项 A、B”',
+        '纯净分享版首页隐藏无效的“专题范围 / 全选 / 清空”区域：它原本用于筛选内置题库的章节专题，对导入题库不起作用；导入题库请在题库卡片进入练习设置，按知识点模块和题型筛选',
+        '新增多选答案徽章布局和首页无效控件隐藏的回归测试，并更新 README 的纯净分享版说明'
+      ]
+    },
     {
       version: 'v1.17.1',
       round: 19,
@@ -14902,9 +14919,9 @@ window.QUIZ = {
       var key = m ? m[1].replace(/[^A-Z√×]/g, '') : '';
     var keyLabel = key.length > 1 ? key.split('').join('、') : key;
     var text = m ? m[2] : raw;
-    if (!text) text = key ? (key === '√' ? '正确' : key === '×' ? '错误' : '选项 ' + key) : '—';
+    if (!text) text = key ? (key === '√' ? '正确' : key === '×' ? '错误' : '选项 ' + keyLabel) : '—';
     return '<div class="ai-answer-main">' +
-      (key ? '<span class="ai-answer-letter">' + esc(keyLabel) + '</span>' : '') +
+      (key ? '<span class="ai-answer-letter' + (key.length > 1 ? ' is-multi' : '') + '">' + key.split('').map(function (k) { return '<i>' + esc(k) + '</i>'; }).join('') + '</span>' : '') +
       '<div class="ai-answer-copy"><div class="ai-answer-name">' + linkCitations(inlineMd(text), sources) + '</div>' +
       (key ? '<div class="ai-answer-hint">正确选项 · ' + esc(keyLabel) + '</div>' : '') +
       '</div></div>';
