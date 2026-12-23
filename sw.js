@@ -1,6 +1,6 @@
 /* 铁路货运学习站 Service Worker — 离线缓存 + 刷新即更新 */
 const CACHE_PREFIX = 'railway-study-';
-const APP_ASSET_VERSION = '1.22.0';
+const APP_ASSET_VERSION = '1.23.0';
 const CACHE = CACHE_PREFIX + 'v' + APP_ASSET_VERSION;
 const VERSIONED_ASSETS = [
   './v118.css?v=' + APP_ASSET_VERSION,
@@ -13,9 +13,11 @@ const CORE = [
   ...VERSIONED_ASSETS,
   './manifest.webmanifest',
   './icon-192.png',
-  './icon-512.png'
+  './icon-512.png',
+  './pdf.min.js',
+  './pdf-worker-src.js'
 ];
-const STATIC_NAMES = ['v118.css', 'v118.js', 'v118-ai.js', 'manifest.webmanifest', 'icon-192.png', 'icon-512.png'];
+const STATIC_NAMES = ['v118.css', 'v118.js', 'v118-ai.js', 'manifest.webmanifest', 'icon-192.png', 'icon-512.png', 'pdf.min.js', 'pdf-worker-src.js'];
 
 self.addEventListener('install', (event) => {
   event.waitUntil(
