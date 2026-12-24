@@ -313,23 +313,28 @@
       setTimeout(function () { try { input.focus(); input.select(); } catch (e) {} }, 30);
     });
   }
-  function renameBank(bankId) {
+  function renameBank(bankId, reopenPractice) {
     var bank = findBank(bankId);
     if (!bank) { B.toast('题库不存在或已被删除', 'bad'); return; }
     askText({ title: '重命名题库', value: bank.name, hint: '新名称会同步到所有设备，不会改变题目内容。', placeholder: '输入新的题库名称' }).then(function (v) {
-      if (v == null) return;
-      var name = String(v).trim().replace(/\s+/g, ' ').slice(0, 60);
-      if (!name) { B.toast('题库名称不能为空', 'bad'); return; }
-      if (name === bank.name) return;
-      var now = Date.now();
-      bank.name = name;
-      bank.updatedAt = now;
-      (bank.questions || []).forEach(function (q) { q.importName = name; q.categoryLabel = name; });
-      B.registerImportedQuestions();
-      B.saveStore();
-      if (B.refreshViewAfterSync) B.refreshViewAfterSync();
-      setTimeout(enhanceBankCards, 0);
-      B.toast('题库已改名为「' + name + '」');
+      if (v != null) {
+        var fresh = findBank(bankId);
+        if (!fresh) { B.toast('题库不存在或已被删除', 'bad'); return; }
+        var name = String(v).trim().replace(/\s+/g, ' ').slice(0, 60);
+        if (!name) { B.toast('题库名称不能为空', 'bad'); return; }
+        if (name === fresh.name) return;
+        var now = Date.now();
+        fresh.name = name;
+        fresh.updatedAt = now;
+        (fresh.questions || []).forEach(function (q) { q.importName = name; q.categoryLabel = name; });
+        B.registerImportedQuestions();
+        B.saveStore();
+        if (B.refreshViewAfterSync) B.refreshViewAfterSync();
+        setTimeout(enhanceBankCards, 0);
+        B.toast('题库已改名为「' + name + '」');
+      }
+    }).then(function () {
+      if (reopenPractice && B.openImportedBankPractice && findBank(bankId)) B.openImportedBankPractice(bankId);
     });
   }
 
@@ -544,6 +549,7 @@
     if ((el = t.closest('[data-v118-module-practice]'))) { modulePractice(el.getAttribute('data-v118-module-practice')); return; }
     if ((el = t.closest('#v118ResultAiBtn'))) { generateResultSummary(); return; }
     if ((el = t.closest('[data-v118-rename-bank]'))) { e.preventDefault(); e.stopPropagation(); var card = el.closest('[data-import-id]'); if (card) renameBank(card.getAttribute('data-import-id')); return; }
+    if ((el = t.closest('[data-v118-rename-bank-title]'))) { e.preventDefault(); e.stopPropagation(); renameBank(el.getAttribute('data-v118-rename-bank-title'), true); return; }
     if ((el = t.closest('[data-v118-restore-snapshot]'))) { restoreSnapshot(el.getAttribute('data-v118-restore-snapshot')); return; }
     if ((el = t.closest('#v118ExportJson'))) { exportAllBackup(); return; }
     if ((el = t.closest('#v118ExportHtml'))) { exportProgressHtml(); return; }
