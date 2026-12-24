@@ -3299,6 +3299,9 @@ body.rail-ai-drawer-open .rail-ai-fab { opacity: 0; pointer-events: none; transf
   .folder-subgroup-head .subgroup-pick { margin-left: auto; padding: 3px 8px; border: 1px solid var(--line); border-radius: 999px; background: var(--surface); color: var(--brand); font: inherit; font-size: 10.5px; font-weight: 700; white-space: nowrap; cursor: pointer; }
   .folder-subgroup-head .subgroup-pick:hover { border-color: var(--brand); }
   .folder-subgroup-head .subgroup-pick.on { border-color: transparent; background: var(--brand); color: #fff; }
+.folder-actions .folder-pick { padding: 3px 8px; border: 1px solid var(--line); border-radius: 999px; background: var(--surface); color: var(--brand); font: inherit; font-size: 10.5px; font-weight: 700; white-space: nowrap; cursor: pointer; }
+.folder-actions .folder-pick:hover { border-color: var(--brand); }
+.folder-actions .folder-pick.on { border-color: transparent; background: var(--brand); color: #fff; }
 .folder-empty { margin: 0; padding: 16px; border: 1px dashed var(--line); border-radius: 10px; color: var(--muted); font-size: 11.5px; text-align: center; }
 .review-ai { margin-top: 9px; padding: 9px 11px; border: 1px solid color-mix(in srgb, var(--brand) 18%, var(--line)); border-radius: 10px; background: var(--brand-soft); color: var(--ink-2); font-size: 11.5px; line-height: 1.65; }
 .review-ai b { display: block; margin-bottom: 2px; color: var(--brand); font-size: 10px; }
@@ -3338,7 +3341,7 @@ html[data-theme="dark"] #favBtn.active { color: #fbc84a; border-color: rgba(245,
 }
 
 </style>
-<link rel="stylesheet" href="v118.css?v=1.27.0">
+<link rel="stylesheet" href="v118.css?v=1.28.0">
 </head>
 <body data-view="home">
 
@@ -3417,7 +3420,7 @@ html[data-theme="dark"] #favBtn.active { color: #fbc84a; border-color: rgba(245,
   <section class="view view-home" id="view-home">
     <div class="hero">
       <div class="hero-main">
-<button type="button" class="hero-badge version-badge" id="versionBtn" title="查看版本更新日志"><span class="pulse-dot"></span> 2026 版 · 纯净分享版 <b id="appVersionLabel">v1.27.0</b><svg><use href="#i-chevron-down"></use></svg></button>
+<button type="button" class="hero-badge version-badge" id="versionBtn" title="查看版本更新日志"><span class="pulse-dot"></span> 2026 版 · 纯净分享版 <b id="appVersionLabel">v1.28.0</b><svg><use href="#i-chevron-down"></use></svg></button>
         <h1>铁路货运<em>学习站</em></h1>
         <p class="hero-sub">按等级、专题、题型练习，支持随机抽题和模拟考试；也可以导入自己的 Word / Excel / PDF 题库。</p>
         <div class="hero-btns">
@@ -5378,6 +5381,17 @@ window.QUIZ = {
   var syncLastAt = 0;
   var syncApplying = false;
   var syncRateLimitedUntil = 0;
+  // 自动同步节流：保存后稍等再合并上传，连续答题也最多等一小段时间；空闲轮询放慢，
+  // 页面重新聚焦、联网等事件短时间只触发一次，避免无谓消耗 GitHub API 限额。
+  var SYNC_SAVE_DELAY_MS = 8000;
+  var SYNC_SAVE_MAX_WAIT_MS = 30000;
+  var SYNC_POLL_MS = 90000;
+  var SYNC_TRIGGER_MIN_GAP_MS = 15000;
+  var SYNC_QUEUED_DELAY_MS = 3000;
+  var syncDirtySince = 0;
+  var syncLastAttemptAt = 0;
+  var syncSaveEpoch = 0;
+  var syncTimerDueAt = 0;
 
   function syncRateLimitInfo(status, headers, message) {
     var text = String(message || '').toLowerCase();
@@ -6126,16 +6140,26 @@ window.QUIZ = {
   function syncRequestSoon(delay) {
     if (!syncConfigured()) return;
     if (syncTimer) clearTimeout(syncTimer);
+    var wait = delay == null ? SYNC_SAVE_DELAY_MS : Math.max(0, Number(delay) || 0);
+    // 只有默认的“保存后同步”受最长等待限制；显式延时（配置变更、失败重试等）保持原值。
+    if (delay == null && syncDirtySince) {
+      wait = Math.min(wait, Math.max(0, syncDirtySince + SYNC_SAVE_MAX_WAIT_MS - Date.now()));
+    }
+    syncTimerDueAt = Date.now() + wait;
     syncTimer = setTimeout(function () {
       syncTimer = null;
+      syncTimerDueAt = 0;
       syncNow(true);
-    }, delay == null ? 2000 : delay);
+    }, wait);
   }
 
   function syncBeforeSave() {
     if (syncApplying) return;
     store.settings.lastChangeAt = Date.now();
-    syncRequestSoon(2000);
+    var now = Date.now();
+    if (!syncDirtySince) syncDirtySince = now;
+    syncSaveEpoch++;
+    syncRequestSoon();
   }
 
   /* 核心：GET 云端 → 与本机三方合并 → 应用合并结果 → 仅当合并结果和云端不同时 PATCH。 */
@@ -6150,6 +6174,8 @@ window.QUIZ = {
       return false;
     }
     syncBusy = true;
+    var syncEpochAtStart = syncSaveEpoch;
+    syncLastAttemptAt = Date.now();
     try {
       var remote = null;
       try { remote = await syncReadRemote(); } catch (err) {
@@ -6222,6 +6248,8 @@ window.QUIZ = {
       syncLastError = '';
       syncNotifiedError = '';
       syncRateLimitedUntil = 0;
+      // 如果同步请求期间又有新的本机保存，不要清掉新的未同步标记。
+      if (syncSaveEpoch === syncEpochAtStart) syncDirtySince = 0;
       syncUpdateUI();
       if (!silent) toast(needsPublish ? '已合并本机与云端并同步（学习记录、AI 设置与规章）' : '同步完成，本机与云端一致');
       return true;
@@ -6238,13 +6266,24 @@ window.QUIZ = {
       return false;
     } finally {
       syncBusy = false;
-      if (syncQueued) { syncQueued = false; syncRequestSoon(30); }
+      if (syncQueued) { syncQueued = false; syncRequestSoon(SYNC_QUEUED_DELAY_MS); }
     }
   }
 
   async function syncPush(silent) { return syncNow(!!silent); }
   async function syncPull(silent) { return syncNow(!!silent); }
-  async function syncAutoPull() { return syncNow(true); }
+  async function syncAutoPull() { return syncAuto(); }
+
+  // 仅用于自动触发（轮询、切回页面、联网、重新聚焦）：匿名用户打开多个标签页时也不会成串请求。
+  function syncAuto() {
+    if (!syncConfigured()) return false;
+    if (document.visibilityState !== 'visible') return false;
+    if (syncBusy) return false;
+    var now = Date.now();
+    if (syncRateLimitedUntil > now) return false;
+    if (syncLastAttemptAt && now - syncLastAttemptAt < SYNC_TRIGGER_MIN_GAP_MS) return false;
+    return syncNow(true);
+  }
 
   async function syncCreateGist() {
     if (!syncToken()) {
@@ -6257,6 +6296,7 @@ window.QUIZ = {
     }
     if (syncBusy) return false;
     syncBusy = true;
+    var createEpochAtStart = syncSaveEpoch;
     try {
       var ai = await syncCollectAi();
       var payload = await syncPayload(syncAttachAi({
@@ -6276,6 +6316,7 @@ window.QUIZ = {
       if (input) input.value = gist.id;
       syncLastAt = Date.now();
       syncLastError = '';
+      if (syncSaveEpoch === createEpochAtStart) syncDirtySince = 0;
       syncUpdateUI();
       toast('已创建云端副本，另一台设备填同样的 Token 和同步码即可自动合并');
       return true;
@@ -6286,19 +6327,23 @@ window.QUIZ = {
       return false;
     } finally {
       syncBusy = false;
-      if (syncQueued) { syncQueued = false; syncRequestSoon(30); }
+      if (syncQueued) { syncQueued = false; syncRequestSoon(SYNC_QUEUED_DELAY_MS); }
     }
   }
 
   function syncBindLifecycle() {
     if (syncBindLifecycle._bound) return;
     syncBindLifecycle._bound = true;
-    var poke = function () { if (syncConfigured()) syncNow(true); };
+    var poke = function () { syncAuto(); };
     document.addEventListener('visibilitychange', function () { if (document.visibilityState === 'visible') poke(); });
     window.addEventListener('online', poke);
     window.addEventListener('focus', poke);
-    window.addEventListener('pagehide', function () { if (syncTimer) { clearTimeout(syncTimer); syncTimer = null; } poke(); });
-    setInterval(function () { if (document.visibilityState === 'visible') poke(); }, 20000);
+    window.addEventListener('pagehide', function () {
+      if (syncTimer) { clearTimeout(syncTimer); syncTimer = null; }
+      // 离开页面仅在确有待上传的本机改动时尝试一次，避免无意义的读取请求。
+      if (syncDirtySince && syncConfigured() && !syncBusy && !(syncRateLimitedUntil > Date.now())) syncNow(true);
+    });
+    setInterval(function () { if (document.visibilityState === 'visible') poke(); }, SYNC_POLL_MS);
   }
 
   function syncConfigChanged() {
@@ -6492,14 +6537,24 @@ window.QUIZ = {
 
   function updateNavBadges() {
     var w = Object.keys(store.wrong).length;
-    var b = (store.banks || []).length;
-    var n = Object.keys(store.notes || {}).length;
+    var importedCount = (store.imports || []).length;
+    var customCount = (store.banks || []).length;
+    var b = importedCount + customCount;
+    var n = Q_BY_ID.size;
     var wrongEl = $('#navWrongCount');
     if (wrongEl) wrongEl.textContent = w;
     var bankEl = $('#navBankCount');
-    if (bankEl) bankEl.textContent = b;
+    if (bankEl) {
+      bankEl.textContent = b;
+      bankEl.title = '题库共 ' + b + ' 个：导入题库 ' + importedCount + ' 个，自建题库 ' + customCount + ' 个';
+      bankEl.setAttribute('aria-label', '题库 ' + b + ' 个');
+    }
     var noteEl = $('#navNoteCount');
-    if (noteEl) noteEl.textContent = n;
+    if (noteEl) {
+      noteEl.textContent = n;
+      noteEl.title = '可背题、可刷题共 ' + n + ' 题';
+      noteEl.setAttribute('aria-label', '可背题共 ' + n + ' 题');
+    }
     var history = store.history || [];
     var paused = history.filter(function (x) { return x.status === 'paused'; }).length;
     var historyDesc = $('#quickHistoryDesc');
@@ -9329,6 +9384,11 @@ window.QUIZ = {
 
   function handleHistoryFolderClick(e, kind) {
     if (e.target.closest('[data-wrong-group]')) return true;
+    var folderPick = e.target.closest('[data-wrong-folder-pick]');
+    if (folderPick && kind === 'wrong') {
+      toggleWrongFolderPicked(folderPick.getAttribute('data-wrong-folder-pick') || '');
+      return true;
+    }
     var subPick = e.target.closest('[data-wrong-subpick]');
     if (subPick) {
       toggleWrongSubgroupPicked(subPick.dataset.wrongSubpick || '', subPick.dataset.wrongSubgroup || '', subPick.dataset.wrongSublabel || '');
@@ -9395,8 +9455,6 @@ window.QUIZ = {
       (picked ? '<button type="button" class="btn btn-danger-ghost" id="wrongDeletePicked">批量删除 · ' + picked + '</button>' : '') +
       '<button type="button" class="btn btn-primary" id="wrongPracticePicked"' + (picked ? '' : ' disabled') + '>练习所选' + (picked ? ' · ' + picked : '') + '</button>' +
       (picked ? '<button type="button" class="btn btn-ghost" id="wrongClearPicked">清空选择</button>' : '') +
-      '<button type="button" class="btn btn-soft" id="wrongPracticeAll"' +
-      (ids.length ? '' : ' disabled') + '>重做错题' + (ids.length ? ' · ' + ids.length : '') + '</button>' +
       '<button type="button" class="btn btn-soft" id="wrongClear"' + (all.length ? '' : ' disabled') + '>清空历史记录</button>';
 
     var filters = ['<button type="button" class="filter-btn' + (state.wrongPart === 'all' ? ' active' : '') + '" data-wp="all">全部 <b>' + all.length + '</b></button>'];
@@ -9438,10 +9496,15 @@ window.QUIZ = {
     $('#wrongList').innerHTML = html;
   }
 
-  function folderHeaderHTML(kind, folderId, name, count, collapsed, builtin, groupBy) {
+  function folderHeaderHTML(kind, folderId, name, count, collapsed, builtin, groupBy, pickedInFolder) {
     var groupSelect = '';
+    var folderPick = '';
     if (kind === 'wrong') {
       var curGroup = groupBy === 'module' || groupBy === 'type' ? groupBy : '';
+      if (count > 0) {
+        var allInFolderPicked = Number(pickedInFolder) >= count;
+        folderPick = '<button type="button" class="folder-pick' + (allInFolderPicked ? ' on' : '') + '" data-wrong-folder-pick="' + esc(folderId) + '" aria-pressed="' + allInFolderPicked + '" title="只选中这个目录下的全部错题">' + (allInFolderPicked ? '取消本目录' : '全选本目录') + '</button>';
+      }
       groupSelect = '<select class="folder-group-select" data-wrong-group="' + esc(folderId) + '" aria-label="错题分类方式" title="按模块或题型分类">' +
         '<option value=""' + (curGroup === '' ? ' selected' : '') + '>不分类</option>' +
         '<option value="module"' + (curGroup === 'module' ? ' selected' : '') + '>按模块</option>' +
@@ -9452,7 +9515,7 @@ window.QUIZ = {
       '<button type="button" class="folder-toggle" aria-label="' + (collapsed ? '展开目录' : '折叠目录') + '">' + (collapsed ? '▸' : '▾') + '</button>' +
       '<span class="folder-name" title="' + esc(name) + '">' + esc(name) + '</span>' +
       '<span class="folder-meta">' + count + ' 题</span>' +
-      '<span class="folder-actions">' + groupSelect + (builtin ? '' :
+      '<span class="folder-actions">' + folderPick + groupSelect + (builtin ? '' :
         '<button type="button" class="text-btn" data-act="rename-folder" data-folder-kind="' + kind + '" data-folder-id="' + esc(folderId) + '">重命名</button>' +
         '<button type="button" class="text-btn" data-act="delete-folder" data-folder-kind="' + kind + '" data-folder-id="' + esc(folderId) + '">删除</button>') +
       '</span></div>';
@@ -9467,6 +9530,20 @@ window.QUIZ = {
     var ids = filteredWrongIds().filter(function (id) {
       var q = Q_BY_ID.get(id);
       return q && (wrongFolderIdOf(id) || '') === folderId && wrongSubgroupLabel(q, groupBy) === label;
+    });
+    if (!ids.length) return;
+    if (!state.picked) state.picked = new Set();
+    var allPicked = ids.every(function (id) { return state.picked.has(id); });
+    ids.forEach(function (id) {
+      if (allPicked) state.picked.delete(id);
+      else state.picked.add(id);
+    });
+    renderWrong();
+  }
+
+  function toggleWrongFolderPicked(folderId) {
+    var ids = filteredWrongIds().filter(function (id) {
+      return (wrongFolderIdOf(id) || '') === (folderId || '');
     });
     if (!ids.length) return;
     if (!state.picked) state.picked = new Set();
@@ -9495,6 +9572,7 @@ window.QUIZ = {
       var groupBy = g.builtin ? (store.settings.wrongUnfiledGroupBy || '') : (g.folder.groupBy || '');
       var gAll = ids.filter(function (id) { return (wrongFolderIdOf(id) || '') === g.id; });
       var gShown = shown.filter(function (id) { return (wrongFolderIdOf(id) || '') === g.id; });
+      var pickedInFolder = gAll.filter(function (id) { return !!state.picked && state.picked.has(id); }).length;
       var body = '';
       if (!collapsed) {
         if (gShown.length) {
@@ -9527,7 +9605,7 @@ window.QUIZ = {
         }
       }
       return '<div class="folder-group" data-folder-id="' + esc(g.id) + '" data-folder-kind="wrong">' +
-        folderHeaderHTML('wrong', g.id, g.name, g.count, collapsed, g.builtin, groupBy) + body + '</div>';
+        folderHeaderHTML('wrong', g.id, g.name, g.count, collapsed, g.builtin, groupBy, pickedInFolder) + body + '</div>';
     }).join('');
   }
 
@@ -13314,9 +13392,19 @@ window.QUIZ = {
     applyQuestionScale();
   }
 
-  var APP_VERSION = 'v1.27.0';
+  var APP_VERSION = 'v1.28.0';
   var CHANGELOG = [
     {
+    version: 'v1.28.0',
+    round: 31,
+    changes: [
+      '自动同步降低请求频率，减少不必要的 GitHub API 消耗：保存后默认等待约 8 秒再同步，连续答题时最多约 30 秒也会合并同步一次；后台轮询改为约 90 秒，切回页面、重新联网或聚焦等自动触发设有 15 秒间隔。手动同步和同步中再次触发会排队补传，正在进行的练习仍只保留本机进度，本机数据仍会立即保存',
+      '错题目录现在可以不依赖分组直接整目录选择：每个非空错题目录标题旁新增「全选本目录 / 取消本目录」，一次选中目录内全部错题（包括尚未加载显示出来的题），被模块/题型分组时同样可用；选择或取消某个目录不会改动其他目录或零散勾选，空目录不显示按钮，原有的本类全选继续保留',
+      '整理顶部导航和错题操作区：导航中的题库数量改为导入题库与自建题库的真实总数，背题/刷题数量显示实际可用题目数，并补充悬停与无障碍说明，导入、删除或同步后同步更新；错题顶部只保留一个统一全选与练习所选入口，移除重复的重做错题按钮',
+      '同步弹窗更新为新的批量同步节奏说明；更新 README 与自动化回归，覆盖节流计时、目录独立全选与取消、非空目录判断、导航真实数量和发布版本缓存刷新'
+    ]
+  },
+  {
     version: 'v1.27.0',
     round: 30,
     changes: [
@@ -13768,7 +13856,7 @@ window.QUIZ = {
       '<div class="modal-head"><div><h2>数据备份</h2><p>导出或导入本机学习数据</p></div>' +
         '<button type="button" class="modal-close" data-close aria-label="关闭"><svg><use href="#i-x"></use></svg></button></div>' +
       '<div class="sync-help"><b>手动备份</b><p>学习数据只保存在当前浏览器。可以导出 JSON 备份，或导出带进度的完整 HTML，复制到其他设备打开后导入。</p></div>' +
-      '<div class="sync-help"><b>云端同步（GitHub Gist）</b><p>把学习数据、AI 接口设置（含 API Key）和规章资料库压缩后存到你自己的私有 Gist。两台设备填同一个 Token 和同步码即可：学习记录（答题、错题、收藏、笔记、标签、练习历史、导入题库等）会按条目自动合并，不再整库覆盖；首次同步也会合并两端已有记录。修改后约 2 秒自动上传，切回页面、联网或每 20 秒也会自动核对一次。正在做练习时也会在后台同步并合并，不会打断或覆盖当前练习。AI 划分知识点模块时也可以关闭窗口去刷题，结果会分批保存并自动同步。API Key 会随同步保存，请勿把 Token 或同步码分享给他人；也不要让多个用户共用同一个 Token：GitHub 对每个 Token 所属账号单独限流，多人共用会更快用完额度。</p></div>' +
+'<div class="sync-help"><b>云端同步（GitHub Gist）</b><p>把学习数据、AI 接口设置（含 API Key）和规章资料库压缩后存到你自己的私有 Gist。两台设备填同一个 Token 和同步码即可：学习记录（答题、错题、收藏、笔记、标签、练习历史、导入题库等）会按条目自动合并，不再整库覆盖；首次同步也会合并两端已有记录。修改后通常约 8 秒自动上传（连续答题时最晚约 30 秒）；切回页面、联网或每 90 秒也会自动核对一次，短时间内的多个触发会合并，不会重复请求。正在做练习时也会在后台同步并合并，不会打断或覆盖当前练习。AI 划分知识点模块时也可以关闭窗口去刷题，结果会分批保存并自动同步。API Key 会随同步保存，请勿把 Token 或同步码分享给他人；也不要让多个用户共用同一个 Token：GitHub 对每个 Token 所属账号单独限流，多人共用会更快用完额度。</p></div>' +
       '<div class="sync-backup" style="gap:8px">' +
         '<input id="syncTokenInput" type="password" autocomplete="off" placeholder="GitHub Token（gist 权限）" style="flex:1 1 240px;min-width:180px;padding:7px 10px;border:1px solid var(--line);border-radius:8px;background:var(--surface);color:var(--ink);font-size:13px">' +
         '<input id="syncGistInput" type="text" autocomplete="off" placeholder="同步码（gist id，可留空）" style="flex:1 1 240px;min-width:180px;padding:7px 10px;border:1px solid var(--line);border-radius:8px;background:var(--surface);color:var(--ink);font-size:13px">' +
@@ -14202,7 +14290,6 @@ window.QUIZ = {
     $('#wrongActions').addEventListener('click', function (e) {
       if (e.target.closest('#wrongPracticePicked') || e.target.closest('#favPracticePicked')) practicePicked();
       if (e.target.closest('#wrongClearPicked') || e.target.closest('#favClearPicked')) clearPicked();
-      if (e.target.closest('#wrongPracticeAll')) startWrongPractice();
       if (e.target.closest('#favPracticeAll')) startFavPractice();
       if (e.target.closest('#wrongSelectAll') || e.target.closest('#favSelectAll')) { toggleSelectAllHistory(); return; }
       if (e.target.closest('#wrongNewFolder')) { openFolderNameDialog('wrong', null); return; }
@@ -18316,7 +18403,7 @@ window.QUIZ = {
   if (document.readyState === 'complete') setTimeout(showBootRecovery, 500);
 })();
 </script>
-<script src="v118.js?v=1.27.0"></script>
-<script src="v118-ai.js?v=1.27.0"></script>
+<script src="v118.js?v=1.28.0"></script>
+<script src="v118-ai.js?v=1.28.0"></script>
 </body>
 </html>
