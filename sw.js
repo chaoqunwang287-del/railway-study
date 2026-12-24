@@ -1,6 +1,6 @@
 /* 铁路货运学习站 Service Worker — 离线缓存 + 刷新即更新 */
 const CACHE_PREFIX = 'railway-study-';
-const APP_ASSET_VERSION = '1.25.0';
+const APP_ASSET_VERSION = '1.26.0';
 const CACHE = CACHE_PREFIX + 'v' + APP_ASSET_VERSION;
 const VERSIONED_ASSETS = [
   './v118.css?v=' + APP_ASSET_VERSION,
