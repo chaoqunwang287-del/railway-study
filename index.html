@@ -3338,7 +3338,7 @@ html[data-theme="dark"] #favBtn.active { color: #fbc84a; border-color: rgba(245,
 }
 
 </style>
-<link rel="stylesheet" href="v118.css?v=1.26.0">
+<link rel="stylesheet" href="v118.css?v=1.27.0">
 </head>
 <body data-view="home">
 
@@ -3376,6 +3376,7 @@ html[data-theme="dark"] #favBtn.active { color: #fbc84a; border-color: rgba(245,
   <symbol id="i-folder-plus" viewBox="0 0 24 24"><path d="M3.5 7.2A2.2 2.2 0 0 1 5.7 5h4l1.8 2.1h6.8a2.2 2.2 0 0 1 2.2 2.2v7.5a2.2 2.2 0 0 1-2.2 2.2H5.7a2.2 2.2 0 0 1-2.2-2.2V7.2Z" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/><path d="M12 11v6M9 14h6" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></symbol>
   <symbol id="i-download" viewBox="0 0 24 24"><path d="M4 16.5v2A1.5 1.5 0 0 0 5.5 20h13a1.5 1.5 0 0 0 1.5-1.5v-2M12 4v12m-5-5 5 5 5-5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></symbol>
   <symbol id="i-upload" viewBox="0 0 24 24"><path d="M4 16.5v2A1.5 1.5 0 0 0 5.5 20h13a1.5 1.5 0 0 0 1.5-1.5v-2M12 16V4m-4.2 4.2L12 4l4.2 4.2" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+  <symbol id="i-v118-drag" viewBox="0 0 24 24"><path d="M12 2.5v19M2.5 12h19M9.2 5.3 12 2.5l2.8 2.8M9.2 18.7 12 21.5l2.8-2.8M5.3 9.2 2.5 12l2.8 2.8M18.7 9.2 21.5 12l-2.8 2.8" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/></symbol>
   <symbol id="i-edit" viewBox="0 0 24 24"><path d="m14.2 5.1 4.7 4.7M4 20l4.9-1 10.4-10.4a1.8 1.8 0 0 0 0-2.5l-1.4-1.4a1.8 1.8 0 0 0-2.5 0L5 15.1 4 20Z" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></symbol>
   <symbol id="i-more" viewBox="0 0 24 24"><circle cx="5" cy="12" r="1.7" fill="currentColor"/><circle cx="12" cy="12" r="1.7" fill="currentColor"/><circle cx="19" cy="12" r="1.7" fill="currentColor"/></symbol>
   <symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"/></symbol>
@@ -3416,7 +3417,7 @@ html[data-theme="dark"] #favBtn.active { color: #fbc84a; border-color: rgba(245,
   <section class="view view-home" id="view-home">
     <div class="hero">
       <div class="hero-main">
-<button type="button" class="hero-badge version-badge" id="versionBtn" title="查看版本更新日志"><span class="pulse-dot"></span> 2026 版 · 纯净分享版 <b id="appVersionLabel">v1.26.0</b><svg><use href="#i-chevron-down"></use></svg></button>
+<button type="button" class="hero-badge version-badge" id="versionBtn" title="查看版本更新日志"><span class="pulse-dot"></span> 2026 版 · 纯净分享版 <b id="appVersionLabel">v1.27.0</b><svg><use href="#i-chevron-down"></use></svg></button>
         <h1>铁路货运<em>学习站</em></h1>
         <p class="hero-sub">按等级、专题、题型练习，支持随机抽题和模拟考试；也可以导入自己的 Word / Excel / PDF 题库。</p>
         <div class="hero-btns">
@@ -4647,7 +4648,7 @@ window.QUIZ = {
       wrong: {},
       fav: {},
       daily: {},
-      settings: { theme: 'light', qScale: 1, autoNext: true, practiceCount: 30, wrongTargetFolder: '', wrongUnfiledCollapsed: false, favUnfiledCollapsed: false, wrongUnfiledGroupBy: '', autoBankWrongFolder: true, wrongRemoveAfter: 2 },
+      settings: { theme: 'light', qScale: 1, autoNext: true, practiceCount: 30, wrongTargetFolder: '', wrongUnfiledCollapsed: false, favUnfiledCollapsed: false, wrongUnfiledGroupBy: '', autoBankWrongFolder: true, wrongRemoveAfter: 2, aiGranularity: 'balanced' },
       wrongFolders: [],
       wrongFolderMap: {},
       wrongCorrectCount: {},
@@ -4664,6 +4665,7 @@ window.QUIZ = {
       qNotes: {},
       reviewMarks: {},
       imports: [],
+      importOrder: { ids: [], updatedAt: 0 },
       history: [],
       sessionSummaries: {},
       reviewSchedule: {},
@@ -4746,6 +4748,41 @@ window.QUIZ = {
     return out;
   }
 
+  function normalizeImportOrder(raw, imports) {
+    var valid = {};
+    var seen = {};
+    var ids = [];
+    (imports || []).forEach(function (bank) {
+      if (bank && bank.id) valid[bank.id] = true;
+    });
+    if (raw && Array.isArray(raw.ids)) {
+      raw.ids.forEach(function (id) {
+        if (valid[id] && !seen[id]) {
+          seen[id] = true;
+          ids.push(id);
+        }
+      });
+    }
+    (imports || []).forEach(function (bank) {
+      if (bank && bank.id && !seen[bank.id]) {
+        seen[bank.id] = true;
+        ids.push(bank.id);
+      }
+    });
+    var updatedAt = raw && isFinite(Number(raw.updatedAt)) ? Number(raw.updatedAt) : 0;
+    return { ids: ids, updatedAt: updatedAt > 0 ? updatedAt : 0 };
+  }
+
+  function sortImportsByOrder(imports, importOrder) {
+    var pos = {};
+    ((importOrder && importOrder.ids) || []).forEach(function (id, index) { pos[id] = index; });
+    return imports.slice().sort(function (a, b) {
+      var ai = Object.prototype.hasOwnProperty.call(pos, a.id) ? pos[a.id] : Number.MAX_SAFE_INTEGER;
+      var bi = Object.prototype.hasOwnProperty.call(pos, b.id) ? pos[b.id] : Number.MAX_SAFE_INTEGER;
+      return ai - bi;
+    });
+  }
+
   function normalizePracticeHistoryList(raw) {
     var out = [];
     if (!Array.isArray(raw)) return out;
@@ -4764,6 +4801,7 @@ window.QUIZ = {
     settings.autoBankWrongFolder = settings.autoBankWrongFolder !== false;
     var removeAfter = parseInt(settings.wrongRemoveAfter, 10);
     settings.wrongRemoveAfter = isFinite(removeAfter) && removeAfter >= 1 ? Math.min(20, removeAfter) : 2;
+    if (['fine', 'balanced', 'coarse'].indexOf(settings.aiGranularity) < 0) settings.aiGranularity = 'balanced';
     if (['', 'module', 'type'].indexOf(settings.wrongUnfiledGroupBy) === -1) settings.wrongUnfiledGroupBy = '';
     var wrongFolders = normalizeFolderList(parsed.wrongFolders);
     var favFolders = normalizeFolderList(parsed.favFolders);
@@ -4778,6 +4816,9 @@ window.QUIZ = {
       return true;
     });
     var customTags = hasDefaultTags ? rawTags : {};
+    var imports = normalizeImportedBanks(parsed.imports);
+    var importOrder = normalizeImportOrder(parsed.importOrder, imports);
+    imports = sortImportsByOrder(imports, importOrder);
     return {
       v: 1,
       answered: parsed.answered && typeof parsed.answered === 'object' ? parsed.answered : base.answered,
@@ -4813,7 +4854,8 @@ window.QUIZ = {
       expNotes: parsed.expNotes && typeof parsed.expNotes === 'object' ? parsed.expNotes : base.expNotes,
       qNotes: parsed.qNotes && typeof parsed.qNotes === 'object' ? parsed.qNotes : base.qNotes,
       reviewMarks: parsed.reviewMarks && typeof parsed.reviewMarks === 'object' ? parsed.reviewMarks : base.reviewMarks,
-      imports: normalizeImportedBanks(parsed.imports),
+      imports: imports,
+      importOrder: importOrder,
       history: normalizePracticeHistoryList(parsed.history),
       sessionSummaries: parsed.sessionSummaries && typeof parsed.sessionSummaries === 'object' && !Array.isArray(parsed.sessionSummaries) ? parsed.sessionSummaries : base.sessionSummaries,
       reviewSchedule: parsed.reviewSchedule && typeof parsed.reviewSchedule === 'object' && !Array.isArray(parsed.reviewSchedule) ? parsed.reviewSchedule : base.reviewSchedule,
@@ -5532,6 +5574,7 @@ window.QUIZ = {
       (s[k] || []).forEach(function (item) { if (item && item.id) map[item.id] = syncHash(item); });
       out.hash[k] = map;
     });
+    out.hash.importOrder = syncHash(s.importOrder || { ids: [], updatedAt: 0 });
     Object.keys(s.settings || {}).forEach(function (k) {
       if (k !== 'lastChangeAt') out.settings[k] = syncHash(s.settings[k]);
     });
@@ -5873,6 +5916,39 @@ window.QUIZ = {
     return out;
   }
 
+  function syncMergeImportOrder(localOrder, remoteOrder, baseOrder, baseHash, mergedImports) {
+    function clean(order) {
+      var raw = order && typeof order === 'object' ? order : {};
+      var seen = {}, ids = [];
+      (Array.isArray(raw.ids) ? raw.ids : []).forEach(function (id) {
+        if (id && !seen[id]) { seen[id] = true; ids.push(id); }
+      });
+      var at = Number(raw.updatedAt) || 0;
+      return { ids: ids, updatedAt: at > 0 ? at : 0 };
+    }
+    var local = clean(localOrder), remote = clean(remoteOrder);
+    var lh = syncHash(local), rh = syncHash(remote);
+    var lc = !baseHash || lh !== baseHash;
+    var rc = !baseHash || rh !== baseHash;
+    var chosen;
+    if (lh === rh) chosen = local;
+    else if (!lc && rc) chosen = remote;
+    else if (lc && !rc) chosen = local;
+    else if (!local.updatedAt && !remote.updatedAt) chosen = clean(baseOrder);
+    else if (local.updatedAt !== remote.updatedAt) chosen = local.updatedAt > remote.updatedAt ? local : remote;
+    else chosen = syncCanonical(local) >= syncCanonical(remote) ? local : remote;
+    var ids = chosen.ids.slice(), seen = {};
+    ids.forEach(function (id) { seen[id] = true; });
+    (mergedImports || []).filter(function (b) {
+      return b && b.id && !seen[b.id];
+    }).sort(function (a, b) {
+      var at = Number(a.createdAt) || 0, bt = Number(b.createdAt) || 0;
+      if (at !== bt) return at - bt;
+      return String(a.id) < String(b.id) ? -1 : (String(a.id) > String(b.id) ? 1 : 0);
+    }).forEach(function (b) { ids.push(b.id); });
+    return { ids: ids, updatedAt: chosen.updatedAt };
+  }
+
   function syncMergeDefaultTags(localList, remoteList, baseList) {
     localList = Array.isArray(localList) ? localList : [];
     remoteList = Array.isArray(remoteList) ? remoteList : [];
@@ -5980,6 +6056,8 @@ window.QUIZ = {
     out.favFolders = syncMergeArrayById(local.favFolders, remote.favFolders, bh.favFolders);
     out.banks = syncMergeArrayById(local.banks, remote.banks, bh.banks);
     out.imports = syncMergeImports(local.imports, remote.imports, base, bh.imports);
+    out.importOrder = syncMergeImportOrder(local.importOrder, remote.importOrder, base.importOrder, bh.importOrder, out.imports);
+    out.imports = sortImportsByOrder(out.imports, out.importOrder);
     out.history = syncMergeArrayById(local.history, remote.history, bh.history);
     out.history.sort(function (a, b) {
       return (Number(b && (b.endTs || b.startTs)) || 0) - (Number(a && (a.endTs || a.startTs)) || 0);
@@ -6814,10 +6892,10 @@ window.QUIZ = {
       var tagSet = {};
       bank.questions.forEach(function (q) { getQTags(q.id).forEach(function (t) { tagSet[t] = true; }); });
       var pct = count ? Math.round(answered / count * 100) : 0;
-      html += '<div class="level-card imported-level-card">' +
+      html += '<div class="level-card imported-level-card" data-import-id="' + esc(bank.id) + '">' +
         '<button type="button" class="level-card-main" data-import-home="' + esc(bank.id) + '">' +
-          '<span class="level-top"><span class="level-num level-import-icon"><svg><use href="#i-upload"></use></svg></span>' +
-            '<span class="level-name" title="' + esc(bank.name) + '">' + esc(bank.name) + '</span></span>' +
+          '<span class="level-top"><span class="level-num level-import-icon v118-drag-handle" title="拖动调整题库顺序" aria-label="拖动调整题库顺序"><svg><use href="#i-v118-drag"></use></svg></span>' +
+            '<span class="level-name" title="' + esc(bank.name) + '">' + esc(bank.name) + '</span><span class="v118-title-edit v118-home-title-edit" role="button" tabindex="0" data-v118-rename-bank-title="' + esc(bank.id) + '" aria-label="修改题库名称" title="修改题库名称"><svg><use href="#i-edit"></use></svg></span></span>' +
           '<span class="level-total">' + count + '<small>题</small></span>' +
           '<span class="level-meta">导入题库 · ' + esc(importSourceLabel(bank.source)) + ' · ' + esc(fmtDate(bank.createdAt)) + '</span>' +
           '<span class="mini-track"><i style="width:' + pct + '%"></i></span>' +
@@ -11345,6 +11423,10 @@ window.QUIZ = {
     confirmDialog('删除导入题库？', '将删除「' + bank.name + '」及其题目，但不会删除已产生的做题记录。', '确认删除', true).then(function (ok) {
       if (!ok) return;
       store.imports = store.imports.filter(function (b) { return b.id !== id; });
+      store.importOrder = normalizeImportOrder({
+        ids: ((store.importOrder && store.importOrder.ids) || []).filter(function (bid) { return bid !== id; }),
+        updatedAt: Date.now()
+      }, store.imports);
       registerImportedQuestions();
       if (store.last && store.last.ids) {
         store.last.ids = store.last.ids.filter(function (qid) { return Q_BY_ID.has(qid); });
@@ -11602,8 +11684,8 @@ window.QUIZ = {
       '<div class="bank-grid import-grid">' + list.map(function (bank) {
         var count = bank.questions.length;
         return '<article class="bank-card import-card" data-import-id="' + esc(bank.id) + '">' +
-          '<div class="bank-card-head"><span class="bank-emblem import-emblem"><svg><use href="#i-upload"></use></svg></span>' +
-            '<div class="bank-title-wrap"><h3 title="' + esc(bank.name) + '">' + esc(bank.name) + '</h3>' +
+          '<div class="bank-card-head"><span class="bank-emblem import-emblem v118-drag-handle" title="拖动调整题库顺序" aria-label="拖动调整题库顺序"><svg><use href="#i-v118-drag"></use></svg></span>' +
+            '<div class="bank-title-wrap"><h3 title="' + esc(bank.name) + '">' + esc(bank.name) + '</h3><button type="button" class="v118-title-edit v118-bank-title-edit" data-v118-rename-bank-title="' + esc(bank.id) + '" aria-label="修改题库名称" title="修改题库名称"><svg><use href="#i-edit"></use></svg></button>' +
             '<p>' + count + ' 题 · ' + esc(importSourceLabel(bank.source)) + ' · ' + esc(fmtDate(bank.createdAt)) + '</p></div>' +
             '<span class="bank-count-pill">' + count + ' 题</span></div>' +
           '<div class="bank-tag-row"><span class="tag tag-ghost">' + esc(importSourceLabel(bank.source)) + ' 导入</span>' +
@@ -11636,6 +11718,12 @@ window.QUIZ = {
         '<input type="checkbox" id="importAiModules" style="margin-top:4px;flex:none">' +
         '<span><b>用 AI 为缺少模块的题目划分知识点模块</b><br><span style="opacity:.7">可选。导入后会在后台自动归类，不需要留在弹窗里等待，可以先去做别的；需要先在 AI 刷题面板中配置接口。</span></span>' +
       '</label>' +
+      '<label class="v118-import-granularity-label" for="importAiGranularity">AI 划分精细度 <span class="v118-hint">仅在上方勾选 AI 划分时生效</span></label>' +
+      '<select id="importAiGranularity" class="v118-select v118-import-granularity" data-v118-granularity aria-label="AI 划分精细度">' +
+        '<option value="fine">精细划分 · 细分到具体知识点，模块较多</option>' +
+        '<option value="balanced">大致划分 · 按主要知识领域，模块数量适中</option>' +
+        '<option value="coarse">粗略划分 · 按大的业务领域，模块较少</option>' +
+      '</select>' +
       '<div class="import-status" id="importStatus">等待选择文件…</div>' +
       '<div class="import-preview" id="importPreview"></div>' +
       '<div class="modal-foot"><span class="modal-note">解析后请先核对题量和预览，再导入</span>' +
@@ -11651,6 +11739,8 @@ window.QUIZ = {
     var nameInput = $('#importName');
     var saveBtn = $('#importSave');
     var aiCheck = $('#importAiModules');
+    var aiGranularity = $('#importAiGranularity');
+    if (aiGranularity) aiGranularity.value = (store.settings && store.settings.aiGranularity) || 'balanced';
     var parseTextBtn = $('#importParseText');
 
     function setStatus(text, kind) {
@@ -11742,6 +11832,10 @@ window.QUIZ = {
         id: bankId, name: name, source: current.source, createdAt: Date.now(), questions: questions
       };
       store.imports.unshift(bank);
+      store.importOrder = normalizeImportOrder({
+        ids: [bankId].concat(((store.importOrder && store.importOrder.ids) || []).filter(function (bid) { return bid !== bankId; })),
+        updatedAt: Date.now()
+      }, store.imports);
       registerImportedQuestions();
       saveStore();
       updateNavBadges();
@@ -11765,7 +11859,7 @@ window.QUIZ = {
         job.total = aiMissing.length;
         aiModuleJobsPersist();
         aiModuleNotify(job);
-        if (window.__v118StartAITask) window.__v118StartAITask(bankId, existingModules, job);
+        if (window.__v118StartAITask) window.__v118StartAITask(bankId, existingModules, job, aiGranularity ? aiGranularity.value : 'balanced');
         else aiModuleRunJob(job, existingModules);
         aiStarted = true;
       }
@@ -13220,11 +13314,21 @@ window.QUIZ = {
     applyQuestionScale();
   }
 
-  var APP_VERSION = 'v1.26.0';
+  var APP_VERSION = 'v1.27.0';
   var CHANGELOG = [
     {
-      version: 'v1.26.0',
-      round: 29,
+    version: 'v1.27.0',
+    round: 30,
+    changes: [
+      '已上传题库现在可以用卡片左上角的四向拖动手柄调整顺序：鼠标和触摸拖动都支持，首页题库列表和题库页同步生效；放下的新顺序会立即保存并通过云端同步，刷新后保持，拖动后不再误触打开题库，旧数据按原有顺序兼容',
+      '已导入题库改名入口更明显：首页题库卡片和题库页列表的名称旁也新增了铅笔编辑图标，不用先打开练习设置即可改名；确认后立即更新标题、题目归属和导出名称并参与同步，取消或留空不会修改原名',
+      'AI 划分知识点模块新增「粗略划分 / 大致划分 / 精细划分」三档粒度：导入题库时或进入练习设置后都能选择，默认大致划分；根据题量限制模块数量上限，遇到模型返回过多新模块会自动合并到已有模块并保留题目，避免题多时生成一大堆零碎模块；仍可先预览、整理或撤销',
+      '继续采用 v1.23.0 的按需加载 PDF 方案，首页首屏脚本从约 2.62MB 降到约 0.88MB，本次三档分类、拖动排序和改名不增加首屏重依赖；新增并更新自动化回归，覆盖拖动持久化、各处改名入口、三档粒度与模块上限，并按当前版本号刷新安装缓存'
+    ]
+  },
+  {
+    version: 'v1.26.0',
+    round: 29,
       changes: [
         '已导入题库进入练习设置后，题库名称旁新增铅笔编辑图标：点击即可改名，确认后题库卡片、题目归属、导出文件名和正在打开的弹窗会立即使用新名称，并正常保存和同步；取消或留空不会改动原名',
         '修复浏览器存储空间不足时可能无法保存学习进度的问题：保存失败时会先只清理可舍弃的本机同步旧快照并重试，学习记录、题库、错题、笔记和设置不会被清理；仍不足时自动改用浏览器 IndexedDB 备用存储，刷新后自动恢复最新进度并回写主存储，过期备用副本不会覆盖更新的记录',
@@ -13720,6 +13824,8 @@ window.QUIZ = {
     });
 
     $('#levelGrid').addEventListener('click', function (e) {
+      if (e.target.closest('.v118-drag-handle')) return;
+      if (e.target.closest('[data-v118-rename-bank-title]')) return;
       var del = e.target.closest('[data-import-home-delete]');
       if (del) {
         deleteImportedBank(del.dataset.importHomeDelete);
@@ -18210,7 +18316,7 @@ window.QUIZ = {
   if (document.readyState === 'complete') setTimeout(showBootRecovery, 500);
 })();
 </script>
-<script src="v118.js?v=1.26.0"></script>
-<script src="v118-ai.js?v=1.26.0"></script>
+<script src="v118.js?v=1.27.0"></script>
+<script src="v118-ai.js?v=1.27.0"></script>
 </body>
 </html>
