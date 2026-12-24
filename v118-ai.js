@@ -21,6 +21,46 @@
   function qById(id) { return B.Q_BY_ID.get(id); }
   function moduleOf(q) { return String(q && q.module || '').trim(); }
   function getTasks() { return tasks; }
+  var GRANULARITIES = {
+    fine: { label: '精细划分', tip: '按细分知识点拆分，适合复习细查；题库越大模块越多，但不会无限膨胀。' },
+    balanced: { label: '大致划分', tip: '按主要知识领域归类，在细致程度和模块数量之间取平衡。' },
+    coarse: { label: '粗略划分', tip: '只按大的业务领域分组，适合快速刷专题或题量特别大的题库。' }
+  };
+  function normalizeGranularity(v) { return v === 'fine' || v === 'coarse' ? v : 'balanced'; }
+  function getGranularity() { return normalizeGranularity(B.store && B.store.settings && B.store.settings.aiGranularity); }
+  function setGranularity(v) {
+    var g = normalizeGranularity(v);
+    if (!B.store.settings) B.store.settings = {};
+    B.store.settings.aiGranularity = g;
+    if (B.saveStore) B.saveStore();
+    $$('[data-v118-granularity]').forEach(function (sel) { sel.value = g; });
+    renderAll();
+    return g;
+  }
+  function moduleCapFor(total, granularity) {
+    var n = Math.max(1, Number(total) || 0), g = normalizeGranularity(granularity), root = Math.sqrt(n), cap;
+    if (g === 'fine') cap = Math.round(root * 0.75);
+    else if (g === 'coarse') cap = Math.round(root * 0.25);
+    else cap = Math.round(root * 0.5);
+    if (g === 'fine') return Math.max(3, Math.min(24, cap));
+    if (g === 'coarse') return Math.max(2, Math.min(6, cap));
+    return Math.max(3, Math.min(12, cap));
+  }
+  function nearestKnownModule(name, known) {
+    if (!known || !known.length) return '未分类';
+    name = cleanModuleName(name);
+    var best = known[0], bestScore = -1;
+    (known || []).forEach(function (cand) {
+      var score = 0, seen = {};
+      for (var i = 0; i < name.length; i++) {
+        var ch = name.charAt(i);
+        if ('的与和及类等其它'.indexOf(ch) >= 0) continue;
+        if (cand.indexOf(ch) >= 0 && !seen[ch]) { seen[ch] = 1; score++; }
+      }
+      if (score > bestScore) { bestScore = score; best = cand; }
+    });
+    return best;
+  }
   function knownModulesFromBank(bank, extra) {
     var set = {}, out = [];
     function add(n) { n = cleanModuleName(n); if (n && !set[n]) { set[n] = 1; out.push(n); } }
@@ -42,6 +82,8 @@
         var t = raw[id]; if (!t || !t.bankId) return;
         t.remaining = Array.isArray(t.remaining) ? t.remaining : [];
         t.total = Number(t.total) || 0; t.done = Number(t.done) || 0;
+        t.granularity = normalizeGranularity(t.granularity);
+        t.moduleCap = Number(t.moduleCap) || moduleCapFor(t.total, t.granularity);
         if (t.phase === 'running') {
           t.phase = 'paused'; t.autoResume = true; t.error = '';
           t.updatedAt = nowMs();
@@ -167,9 +209,11 @@
     if (!R || typeof R.complete !== 'function') throw new Error('AI 接口尚未就绪，请刷新页面后重试');
     if (typeof R.isConfigured === 'function' && !R.isConfigured()) throw new Error('还没有配置 AI 接口。请先打开 AI 面板 → 设置，填写 API Key 并保存。');
   }
-  async function askTaxonomy(bank) {
+  async function askTaxonomy(bank, granularity, total) {
     var all = (bank.questions || []).filter(function (q) { return q && q.stem; });
     if (!all.length) return [];
+    var g = normalizeGranularity(granularity || getGranularity());
+    var cap = moduleCapFor(total || all.length, g);
     var sample = all.slice().sort(function (a, b) { return a.n - b.n; });
     var step = Math.max(1, Math.floor(sample.length / 80));
     var picked = [];
@@ -178,21 +222,43 @@
       var stem = String(q.stem || '').replace(/\s+/g, ' ').slice(0, 150);
       return '[' + (i + 1) + '] ' + stem;
     }).join('\n');
-    var sys = '你是铁路货运考试教研老师。请为下面这组来自同一题库的题目设计一套知识点模块名称。要求：\n1. 名称简短、具体、指向明确，一般 2~12 个汉字，覆盖该题库的主要知识点；\n2. 模块之间尽量互不重叠，不要使用“其他”“综合”“基础知识”这类空泛名称，不要合并互不相关的知识点；\n3. 模块数量视题库内容而定，通常 5~20 个；\n4. 只输出 JSON，格式：{"modules":["模块名1","模块名2"]}，不要额外解释。';
-    var text = await R.complete([{ role: 'system', content: sys }, { role: 'user', content: rows }], { maxTokens: 1200, temperature: 0.1, timeoutMs: 120000 });
-    return coerceModuleList(parseJsonLoose(text));
+    var level = g === 'fine' ? '精细划分：尽量拆到具体的细分知识点，让每个模块主题集中，但同一小知识点不要重复建模。' :
+      (g === 'coarse' ? '粗略划分：只按大的业务领域或核心知识板块分组，把相近的小知识点合并到同一大模块，宁少勿多。' :
+        '大致划分：按主要知识领域归类，既不要只分两三个大块，也不要把每个小知识点都单独列成模块。');
+    var sys = '你是铁路货运考试教研老师。请为下面这组来自同一题库的题目设计一套知识点模块名称。要求：\n1. 名称简短、具体、指向明确，一般 2~12 个汉字，覆盖该题库的主要知识点；\n2. 模块之间尽量互不重叠，不要使用“其他”“综合”“基础知识”这类空泛名称；\n3. 当前采用【' + level + '】，尽量让模块数量落在 ' + Math.max(1, Math.min(cap, Math.max(2, Math.round(cap * 0.6)))) + '~' + cap + ' 个之间，最多绝不超过 ' + cap + ' 个；\n4. 这个题库共有 ' + (total || all.length) + ' 道题，模块数量必须适合该题量，不要因为题多就过度拆碎；\n5. 只输出 JSON，格式：{"modules":["模块名1","模块名2"]}，不要额外解释。';
+    var text = await R.complete([{ role: 'system', content: sys }, { role: 'user', content: rows }], { maxTokens: 1600, temperature: 0.1, timeoutMs: 120000 });
+    return coerceModuleList(parseJsonLoose(text)).slice(0, cap);
   }
-  async function askBatch(batch, known) {
+  async function askBatch(batch, known, options) {
+    known = (known || []).filter(function (x) { return cleanModuleName(x); });
+    var maxNew = options && isFinite(Number(options.maxNew)) ? Math.max(0, Math.floor(Number(options.maxNew))) : 30;
     var localToQ = {}, lines = [];
     batch.forEach(function (q, i) { var lid = 'q' + (i + 1); localToQ[lid] = q; lines.push(moduleItemText(q, lid)); });
-    var sys = '你是铁路货运考试的知识点分类助手。请把每道题归入一个最合适、具体的知识点模块。要求：\n1. 优先逐字复用【已有知识点模块】中的名称，不要因为语序或同义词而新造名称；\n2. 只有已有模块都不能准确描述该题时，才创建简短（2~12 个汉字）、具体的新模块名；\n3. 避免使用“其他”“综合”等空泛名称；\n4. 必须覆盖所有题目，每题只归一个模块；\n5. 只输出 JSON 数组，格式：[{"id":"q1","module":"模块名称"}]，不要解释。';
+    var rule = maxNew <= 0 && known.length ?
+      '1. 本次只能从【已有知识点模块】列表中逐字选择一个最合适的名称，禁止创建任何新名称；即使没有完全贴切的，也选范围最接近的一个；' :
+      '1. 优先逐字复用【已有知识点模块】中的名称，不要因为语序或同义词而新造名称；\n2. 只有已有模块都不能准确描述该题时才创建简短（2~12 个汉字）、具体的新模块名；本次最多允许创建 ' + maxNew + ' 个不同的新模块，达到上限后必须复用已有名称；';
+    var sys = '你是铁路货运考试的知识点分类助手。请把每道题归入一个最合适、具体的知识点模块。要求：\n' + rule + '\n3. 避免使用“其他”“综合”等空泛名称；\n4. 必须覆盖所有题目，每题只归一个模块；\n5. 只输出 JSON 数组，格式：[{"id":"q1","module":"模块名称"}]，不要解释。';
     var user = '【已有知识点模块（优先逐字复用）】\n' + (known && known.length ? known.join('｜') : '（暂无，请自行拟订合适模块）') + '\n\n【待分类题目】\n' + lines.join('\n');
     var text = await R.complete([{ role: 'system', content: sys }, { role: 'user', content: user }], { maxTokens: 4096, temperature: 0.1, timeoutMs: 120000 });
     var parsed = coerceAssignments(parseJsonLoose(text));
     var out = {};
+    var fresh = {};
+    Object.keys(parsed).forEach(function (lid) {
+      var name = cleanModuleName(parsed[lid]);
+      if (name && known.indexOf(name) < 0) fresh[name] = 1;
+    });
+    var freshNames = Object.keys(fresh);
+    var allowedFresh = {};
+    freshNames.slice(0, maxNew).forEach(function (n) { allowedFresh[n] = 1; });
+    var needFallback = {};
+    freshNames.slice(maxNew).forEach(function (n) { needFallback[n] = 1; });
     Object.keys(parsed).forEach(function (lid) {
       var q = localToQ[lid] || localToQ[lid.toUpperCase()];
-      if (q) out[q.id] = parsed[lid];
+      if (!q) return;
+      var name = cleanModuleName(parsed[lid]);
+      if (!name) return;
+      if (needFallback[name]) name = nearestKnownModule(name, known);
+      out[q.id] = name;
     });
     return out;
   }
@@ -201,7 +267,8 @@
     for (var attempt = 0; attempt < 3; attempt++) {
       if (task && task.phase !== 'running') break;
       try {
-        var got = await askBatch(batch, known);
+        var allowNew = task && task.moduleCap ? Math.max(0, task.moduleCap - known.length) : 30;
+        var got = await askBatch(batch, known, { maxNew: allowNew });
         Object.keys(got).forEach(function (id) { map[id] = got[id]; });
         if (Object.keys(map).length === batch.length) return map;
         lastErr = new Error('AI 返回的归类不完整，正在重试');
@@ -240,7 +307,7 @@
     if (legacy && legacy.kind === 'all') return 'all';
     return 'missing';
   }
-  function startTask(bankId, modeOrExisting, legacy) {
+  function startTask(bankId, modeOrExisting, legacy, granularity) {
     var bank = bankById(bankId);
     if (!bank) { B.toast('题库不存在或已被删除', 'bad'); return null; }
     var existing = Array.isArray(modeOrExisting) ? modeOrExisting : [];
@@ -260,15 +327,17 @@
     var prev = {};
     targets.forEach(function (id) { var q = bankById(bankId).questions.filter(function (x) { return x.id === id; })[0]; if (q) prev[id] = String(q.module || ''); });
     var now = nowMs();
+    var granularityOpt = normalizeGranularity(granularity || getGranularity());
+    var moduleCap = moduleCapFor((bank.questions || []).length, granularityOpt);
     (B.store.moduleUndo || (B.store.moduleUndo = {}))[bankId] = { at: now, prev: prev };
-    var t = { bankId: bankId, bankName: bank.name || '导入题库', mode: mode, phase: 'running', total: targets.length, done: 0, remaining: targets.slice(), createdAt: now, updatedAt: now, existing: existing.slice(0, 30), known: [], taxonomyDone: false, preview: false, previewMap: null, prev: null, error: '', autoResume: false };
+    var t = { bankId: bankId, bankName: bank.name || '导入题库', mode: mode, phase: 'running', total: targets.length, done: 0, remaining: targets.slice(), createdAt: now, updatedAt: now, existing: existing.slice(0, 30), known: [], taxonomyDone: false, preview: false, previewMap: null, prev: null, error: '', autoResume: false, granularity: granularityOpt, moduleCap: moduleCap };
     tasks[bankId] = t;
     saveTasks(); renderAll();
     B.toast('AI 正在后台划分知识点模块，可离开此页或去做题');
     runTask(bankId);
     return t;
   }
-  function startPreview(bankId) {
+  function startPreview(bankId, granularity) {
     var bank = bankById(bankId);
     if (!bank) { B.toast('题库不存在或已被删除', 'bad'); return null; }
     var cur = tasks[bankId];
@@ -285,7 +354,9 @@
     var prev = {};
     targets.forEach(function (id) { var q = bank.questions.filter(function (x) { return x.id === id; })[0]; if (q) prev[id] = String(q.module || ''); });
     var now = nowMs();
-    var t = { bankId: bankId, bankName: bank.name || '导入题库', mode: mode, phase: 'running', total: targets.length, done: 0, remaining: targets.slice(), createdAt: now, updatedAt: now, existing: [], known: [], taxonomyDone: false, preview: true, previewMap: {}, prev: prev, error: '', autoResume: false };
+    var granularityOpt = normalizeGranularity(granularity || getGranularity());
+    var moduleCap = moduleCapFor((bank.questions || []).length, granularityOpt);
+    var t = { bankId: bankId, bankName: bank.name || '导入题库', mode: mode, phase: 'running', total: targets.length, done: 0, remaining: targets.slice(), createdAt: now, updatedAt: now, existing: [], known: [], taxonomyDone: false, preview: true, previewMap: {}, prev: prev, error: '', autoResume: false, granularity: granularityOpt, moduleCap: moduleCap };
     tasks[bankId] = t; saveTasks(); renderAll();
     B.toast('AI 正在后台生成划分预览，完成后先给你确认');
     runTask(bankId);
@@ -345,13 +416,18 @@
       if (!t.taxonomyDone) {
         var known = knownModulesFromBank(bank0, Array.isArray(t.existing) ? t.existing : []);
         if ((t.known || []).length) known = t.known.slice();
-        if (!known.length && t.total > 4 && !t.preview) {
+        var regenerate = !known.length || t.mode === 'all' || !!t.preview;
+        var granularityOpt = normalizeGranularity(t.granularity);
+        var moduleCap = Number(t.moduleCap) || moduleCapFor((bank0.questions || []).length, granularityOpt);
+        if (regenerate) known = [];
+        if (regenerate && t.total > 4) {
           try {
-            var tax = await askTaxonomy(bank0);
+            var tax = await askTaxonomy(bank0, granularityOpt, (bank0.questions || []).length);
             tax.forEach(function (n) { if (known.indexOf(n) < 0) known.push(n); });
           } catch (e) {}
         }
-        t.known = known.slice(0, 30); t.taxonomyDone = true; t.updatedAt = nowMs(); saveTasks(); renderAll();
+        t.known = (regenerate ? known.slice(0, moduleCap) : known.slice(0, 30));
+        t.taxonomyDone = true; t.updatedAt = nowMs(); saveTasks(); renderAll();
         if (t.phase === 'pause-requested') {
           t.phase = 'paused'; t.updatedAt = nowMs(); saveTasks(); renderAll();
           B.toast('AI 划分已暂停，已保存当前进度');
@@ -389,7 +465,7 @@
             if (live) { live.module = name; live.moduleUpdatedAt = stamp; }
           }
           if (!t.known) t.known = [];
-          if (t.known.indexOf(name) < 0 && t.known.length < 30) t.known.push(name);
+          if (t.known.indexOf(name) < 0 && t.known.length < (Number(t.moduleCap) || 30)) t.known.push(name);
         });
         t.done = Math.min(t.total, t.done + qs.length);
         t.remaining = t.remaining.filter(function (id) { return !assigned[id] && qById(id); });
@@ -575,6 +651,9 @@
     var missing = qs.filter(function (q) { return !moduleOf(q); }).length;
     var modCount = {}; qs.forEach(function (q) { if (moduleOf(q)) modCount[moduleOf(q)] = 1; });
     var t = tasks[bankId];
+    var gran = t && t.granularity ? normalizeGranularity(t.granularity) : getGranularity();
+    var granInfo = GRANULARITIES[gran];
+    var granLocked = !!(t && ['running', 'pause-requested', 'paused', 'error', 'preview'].indexOf(t.phase) >= 0);
     var taskHtml = '';
     if (t && ['running', 'pause-requested', 'paused', 'error', 'preview'].indexOf(t.phase) >= 0) {
       var pct = t.total ? Math.round(t.done / t.total * 100) : 0;
@@ -591,7 +670,13 @@
     }
     var startLabel = missing > 0 ? 'AI 补齐未分类题目（' + missing + ' 题）' : 'AI 重新划分全部题目';
     var busy = t && ['running', 'pause-requested'].indexOf(t.phase) >= 0;
-    var html = '<div class="v118-tool-row">' +
+    var granOptions = ['fine', 'balanced', 'coarse'].map(function (g) {
+      return '<option value="' + g + '"' + (g === gran ? ' selected' : '') + '>' + GRANULARITIES[g].label + '</option>';
+    }).join('');
+    var html = '<div class="v118-granularity-row"><label for="v118PracticeGranularity">划分精细度</label>' +
+      '<select id="v118PracticeGranularity" class="v118-select v118-granularity-select" data-v118-granularity' + (granLocked ? ' disabled title="当前任务结束后可改用其他精细度"' : '') + '>' + granOptions + '</select>' +
+      '<span class="v118-granularity-tip">' + E(granInfo.tip) + ' 当前任务最多约 ' + moduleCapFor(qs.length, gran) + ' 个模块。</span></div>' +
+      '<div class="v118-tool-row">' +
       (busy ? '' : '<button type="button" class="btn btn-soft btn-sm" id="v118AiStartBtn"' + (qs.length ? '' : ' disabled') + '>' + E(startLabel) + '</button>') +
       '<button type="button" class="btn btn-soft btn-sm" id="v118AiPreviewBtn"' + (busy ? ' disabled' : '') + '>AI 预览后再应用</button>' +
       '<button type="button" class="btn btn-soft btn-sm" id="v118ManageModulesBtn">整理 / 重命名 / 撤销</button>' +
@@ -654,15 +739,17 @@
     var bankId = modal.getAttribute('data-import-bank-id'), bank = bankById(bankId);
     if (!bank) return;
     var missing = (bank.questions || []).filter(function (q) { return !moduleOf(q); }).length;
+    var granSel = modal.querySelector('[data-v118-granularity]');
+    var gran = granSel ? granSel.value : getGranularity();
     if (missing === 0) {
       if (!window.confirm('这个题库的题目都有知识点模块了。\n\n要用 AI 重新划分全部 ' + (bank.questions || []).length + ' 题吗？')) return;
-      startTask(bankId, 'all');
-    } else startTask(bankId, 'missing');
+      startTask(bankId, 'all', undefined, gran);
+    } else startTask(bankId, 'missing', undefined, gran);
   }
-  window.__v118StartAITask = function (bankId, existing, legacy) {
+  window.__v118StartAITask = function (bankId, existing, legacy, granularity) {
     try {
       if (legacy && typeof legacy === 'object') { legacy.status = 'canceled'; legacy.error = '已由 v1.18 后台任务接管'; }
-      return startTask(bankId, existing, legacy);
+      return startTask(bankId, existing, legacy, granularity);
     } catch (e) { B.toast('启动 AI 划分失败：' + (e && e.message || e), 'bad'); return null; }
   };
   document.addEventListener('click', function (e) {
@@ -670,7 +757,7 @@
     var aiBtn = t.closest('#impPracticeAiClassify');
     if (aiBtn) { e.preventDefault(); e.stopPropagation(); e.stopImmediatePropagation(); startFromModal(); return; }
     if (t.closest('#v118AiStartBtn')) { startFromModal(); return; }
-    if (t.closest('#v118AiPreviewBtn')) { var m = document.querySelector('[data-import-bank-id]'); if (m) startPreview(m.getAttribute('data-import-bank-id')); return; }
+    if (t.closest('#v118AiPreviewBtn')) { var m = document.querySelector('[data-import-bank-id]'); if (m) { var gs = m.querySelector('[data-v118-granularity]'); startPreview(m.getAttribute('data-import-bank-id'), gs ? gs.value : getGranularity()); } return; }
     if (t.closest('#v118ManageModulesBtn')) { var m2 = document.querySelector('[data-import-bank-id]'); if (m2) openModuleManager(m2.getAttribute('data-import-bank-id')); return; }
     var act = t.closest('[data-v118-task-act]');
     if (act) {
@@ -678,6 +765,11 @@
       if (a === 'pause') pauseTask(b); else if (a === 'resume') resumeTask(b); else if (a === 'cancel') { if (window.confirm('取消该题库的 AI 划分任务？\n已完成的批次会保留，剩余题目保持原样。')) cancelTask(b); } else if (a === 'preview') openPreviewFor(b);
       return;
     }
+  }, true);
+  document.addEventListener('change', function (e) {
+    var sel = e.target && e.target.closest && e.target.closest('[data-v118-granularity]');
+    if (!sel) return;
+    setGranularity(sel.value);
   }, true);
 
   var modalRoot = document.getElementById('modalRoot');
@@ -704,6 +796,7 @@
 
   V.ai = Object.assign(V.ai || {}, {
     getTasks: getTasks, startTask: startTask, startPreview: startPreview, pauseTask: pauseTask, resumeTask: resumeTask, cancelTask: cancelTask,
+    getGranularity: getGranularity, setGranularity: setGranularity, moduleCapFor: moduleCapFor, normalizeGranularity: normalizeGranularity,
     applyPreview: applyPreview, cancelPreview: cancelPreview, openPreviewFor: openPreviewFor, openModuleManager: openModuleManager,
     parseJsonLoose: parseJsonLoose, cleanModuleName: cleanModuleName, coerceAssignments: coerceAssignments, coerceModuleList: coerceModuleList,
     setRetryBase: function (ms) { retryBase = ms; }, renderAll: renderAll, saveTasks: saveTasks,
