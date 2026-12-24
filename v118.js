@@ -383,26 +383,24 @@
     var r0 = d.rect;
     d.card.style.left = (r0.left + dx) + 'px';
     d.card.style.top = (r0.top + dy) + 'px';
+    // Move the placeholder only when the pointer enters a sibling card.
+    // Inserting on the side we came from makes dragging forwards and backwards
+    // symmetric in one-row, two-column and wrapped mobile grids alike.
     var sibs = importDragSiblings(d.parent, d.card);
-    var before = null;
+    var target = null;
     for (var i = 0; i < sibs.length; i++) {
       var r1 = sibs[i].getBoundingClientRect();
-      if (e.clientY < r1.top + r1.height * 0.5 || (e.clientY < r1.bottom && e.clientX < r1.left + r1.width * 0.5)) {
-        before = sibs[i];
+      if (e.clientX >= r1.left && e.clientX <= r1.right && e.clientY >= r1.top && e.clientY <= r1.bottom) {
+        target = sibs[i];
         break;
       }
     }
-    if (!before) {
-      var after = null;
-      for (var j = 0; j < d.parent.children.length; j++) {
-        var ch = d.parent.children[j];
-        if (ch !== d.card && ch !== d.placeholder && sibs.indexOf(ch) < 0) { after = ch; break; }
-      }
-      before = after;
+    if (target) {
+      var phIndex = Array.prototype.indexOf.call(d.parent.children, d.placeholder);
+      var targetIndex = Array.prototype.indexOf.call(d.parent.children, target);
+      if (targetIndex < phIndex) d.parent.insertBefore(d.placeholder, target);
+      else d.parent.insertBefore(d.placeholder, target.nextSibling);
     }
-    if (before) {
-      if (before.previousElementSibling !== d.placeholder) d.parent.insertBefore(d.placeholder, before);
-    } else if (d.parent.lastElementChild !== d.placeholder) d.parent.appendChild(d.placeholder);
   }
   function onImportDragUp(e) {
     var d = importDrag;
