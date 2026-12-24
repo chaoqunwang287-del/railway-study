@@ -3341,7 +3341,7 @@ html[data-theme="dark"] #favBtn.active { color: #fbc84a; border-color: rgba(245,
 }
 
 </style>
-<link rel="stylesheet" href="v118.css?v=1.28.0">
+<link rel="stylesheet" href="v118.css?v=1.29.0">
 </head>
 <body data-view="home">
 
@@ -3420,7 +3420,7 @@ html[data-theme="dark"] #favBtn.active { color: #fbc84a; border-color: rgba(245,
   <section class="view view-home" id="view-home">
     <div class="hero">
       <div class="hero-main">
-<button type="button" class="hero-badge version-badge" id="versionBtn" title="查看版本更新日志"><span class="pulse-dot"></span> 2026 版 · 纯净分享版 <b id="appVersionLabel">v1.28.0</b><svg><use href="#i-chevron-down"></use></svg></button>
+<button type="button" class="hero-badge version-badge" id="versionBtn" title="查看版本更新日志"><span class="pulse-dot"></span> 2026 版 · 纯净分享版 <b id="appVersionLabel">v1.29.0</b><svg><use href="#i-chevron-down"></use></svg></button>
         <h1>铁路货运<em>学习站</em></h1>
         <p class="hero-sub">按等级、专题、题型练习，支持随机抽题和模拟考试；也可以导入自己的 Word / Excel / PDF 题库。</p>
         <div class="hero-btns">
@@ -13392,10 +13392,20 @@ window.QUIZ = {
     applyQuestionScale();
   }
 
-  var APP_VERSION = 'v1.28.0';
+  var APP_VERSION = 'v1.29.0';
   var CHANGELOG = [
     {
-    version: 'v1.28.0',
+      version: 'v1.29.0',
+      round: 32,
+      changes: [
+        '修复题库拖动向前时不灵敏的问题：现在按住左上角四向手柄，把题库拖到别的题库卡片范围内就会立即移动到目标位置；鼠标、触摸、首页多列卡片、题库页双列和手机单列布局行为一致',
+        '重写拖拽落点判断：旧规则向前拖时只看卡片高度中线，需要越过目标卡片区域才换位；新规则根据光标进入的目标卡片自动放在目标前或后，从前往后和从后往前都只要拖到目标卡片上，不必额外多拖一段距离',
+        '保留拖动后的题库顺序保存、云端同步和防误触打开题库；取消拖动时恢复原顺序，拖动手柄与改名、打开题库按钮互不影响',
+        '新增并更新自动化回归：覆盖从后往前、从前往后（包括只进入下一张卡片上半部）、首页多列、题库页双列和手机单列拖动，并按 v1.29.0 更新离线缓存与发布版本校验'
+      ]
+    },
+    {
+      version: 'v1.28.0',
     round: 31,
     changes: [
       '自动同步降低请求频率，减少不必要的 GitHub API 消耗：保存后默认等待约 8 秒再同步，连续答题时最多约 30 秒也会合并同步一次；后台轮询改为约 90 秒，切回页面、重新联网或聚焦等自动触发设有 15 秒间隔。手动同步和同步中再次触发会排队补传，正在进行的练习仍只保留本机进度，本机数据仍会立即保存',
@@ -18403,7 +18413,7 @@ window.QUIZ = {
   if (document.readyState === 'complete') setTimeout(showBootRecovery, 500);
 })();
 </script>
-<script src="v118.js?v=1.28.0"></script>
-<script src="v118-ai.js?v=1.28.0"></script>
+<script src="v118.js?v=1.29.0"></script>
+<script src="v118-ai.js?v=1.29.0"></script>
 </body>
 </html>
