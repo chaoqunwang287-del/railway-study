@@ -202,12 +202,83 @@
     var p = B.state.practice || {};
     return 'ai-summary:' + (p.historyId || (r && r.title || 'result') + ':' + (r && r.startTs || ''));
   }
+  function percentShares(numbers, total) {
+    if (!total) return numbers.map(function () { return 0; });
+    var raw = numbers.map(function (n) { return n / total * 100; });
+    var out = raw.map(function (v) { return Math.floor(v); });
+    var left = 100 - out.reduce(function (a, b) { return a + b; }, 0);
+    var order = raw.map(function (v, i) { return { i: i, rest: v - out[i] }; }).sort(function (a, b) { return b.rest - a.rest || a.i - b.i; });
+    for (var k = 0; k < left && order.length; k++) out[order[k % order.length].i]++;
+    return out;
+  }
+  function resultChartData(r) {
+    r = r || {};
+    var ids = Array.isArray(r.ids) ? r.ids : [];
+    var total = Math.max(0, Number(r.total) || ids.length || 0);
+    var correct = Math.min(total, Math.max(0, Number(r.correct) || 0));
+    var wrongIds = Array.isArray(r.wrongIds) ? r.wrongIds : [];
+    var wrongNumber = Number(r.wrong);
+    var wrong = Math.max(0, Number.isFinite(wrongNumber) ? wrongNumber : wrongIds.length);
+    wrong = Math.min(Math.max(0, total - correct), wrong);
+    var unanswered = Math.max(0, total - correct - wrong);
+    var by = {};
+    ids.forEach(function (id) {
+      var q = B.Q_BY_ID.get(id); if (!q) return;
+      var name = moduleName(q);
+      var x = by[name] || (by[name] = { name: name, total: 0, correct: 0, wrong: 0 });
+      x.total++;
+      var missed = wrongIds.indexOf(id) >= 0 || !!(r.answers && (r.answers[id] === '不知道' || r.answers[id] === '__unknown__'));
+      if (missed) x.wrong++; else x.correct++;
+    });
+    var modules = Object.keys(by).map(function (name) {
+      var x = by[name];
+      x.pct = x.total ? Math.round(x.correct / x.total * 100) : 0;
+      return x;
+    });
+    modules.sort(function (a, b) { return a.pct - b.pct || b.wrong - a.wrong || b.total - a.total || a.name.localeCompare(b.name, 'zh'); });
+    var shares = percentShares([correct, wrong, unanswered], total);
+    return {
+      total: total, correct: correct, wrong: wrong, unanswered: unanswered,
+      correctPct: shares[0], wrongPct: shares[1], unansweredPct: shares[2],
+      modules: modules, weakest: modules.length ? modules[0] : null
+    };
+  }
+  function resultChartsHTML(r) {
+    var d = resultChartData(r);
+    var shown = d.modules.slice(0, 6);
+    var legend = '<span class="v118-legend-item" data-v118-seg="correct"><i class="ok"></i>正确 <b>' + d.correct + '</b> · ' + d.correctPct + '%</span>' +
+      '<span class="v118-legend-item" data-v118-seg="wrong"><i class="bad"></i>错误 <b>' + d.wrong + '</b> · ' + d.wrongPct + '%</span>' +
+      '<span class="v118-legend-item" data-v118-seg="unanswered"><i class="none"></i>未答 <b>' + d.unanswered + '</b> · ' + d.unansweredPct + '%</span>';
+    var dist = '<div class="v118-dist-track" role="img" aria-label="答题分布：答对 ' + d.correct + ' 题，错误 ' + d.wrong + ' 题，未答 ' + d.unanswered + ' 题，共 ' + d.total + ' 题">' +
+      (d.correct > 0 ? '<span class="v118-dist-seg ok" style="flex:' + d.correct + ' 1 0%"></span>' : '') +
+      (d.wrong > 0 ? '<span class="v118-dist-seg bad" style="flex:' + d.wrong + ' 1 0%"></span>' : '') +
+      (d.unanswered > 0 ? '<span class="v118-dist-seg none" style="flex:' + d.unanswered + ' 1 0%"></span>' : '') +
+      '</div><div class="v118-chart-legend">' + legend + '</div>';
+    var bars = shown.map(function (m) {
+      var tone = m.pct >= 85 ? 'is-ok' : (m.pct >= 60 ? 'is-mid' : 'is-low');
+      return '<div class="v118-bar-row" data-v118-module="' + E(m.name) + '" data-total="' + m.total + '" data-correct="' + m.correct + '" data-pct="' + m.pct + '">' +
+        '<span class="v118-bar-label" title="' + E(m.name) + '">' + E(m.name) + '</span>' +
+        '<span class="v118-bar-track"><i class="v118-bar-fill ' + tone + '" style="width:' + m.pct + '%"></i></span>' +
+        '<b class="v118-bar-pct">' + m.pct + '%</b></div>';
+    }).join('');
+    var moduleAria = shown.map(function (m) { return m.name + ' ' + m.pct + '%'; }).join('；');
+    var modules = shown.length ? '<div class="v118-chart-bars" role="img" aria-label="模块正确率：' + E(moduleAria) + '">' + bars + '</div>' +
+      '<p class="v118-chart-note">正确率低的模块排在前面；图中显示 ' + shown.length + ' 个' + (d.modules.length > shown.length ? '，另有 ' + (d.modules.length - shown.length) + ' 个模块未画入图表' : '') + '。</p>'
+      : '<div class="v118-chart-empty">本次没有可识别的模块信息。</div>';
+    var takeaway = '<div class="v118-chart-takeaway"><b>图表速读</b>答对 ' + d.correct + ' 题（' + d.correctPct + '%），错误 ' + d.wrong + ' 题（' + d.wrongPct + '%），未答 ' + d.unanswered + ' 题（' + d.unansweredPct + '%）。' +
+      (d.weakest ? '模块正确率图中，当前最需优先巩固的是「' + E(d.weakest.name) + '」（' + d.weakest.pct + '%）。' : '') + '</div>';
+    return '<div class="v118-report-charts" aria-label="本次练习数据图表">' +
+      '<section class="v118-chart-card" data-v118-chart="distribution"><div class="v118-chart-head"><h4>答题分布</h4><span>共 ' + d.total + ' 题</span></div>' + dist + '</section>' +
+      '<section class="v118-chart-card" data-v118-chart="modules"><div class="v118-chart-head"><h4>模块正确率</h4><span>由低到高 · 最弱优先</span></div>' + modules + '</section>' +
+      takeaway + '</div>';
+  }
   function renderResultSummary() {
     if (B.state.view !== 'result') return;
     var panel = $('#resultAiPanel');
     var r = B.state.result;
     if (!panel || !r) return;
-    var sig = [r.title, r.mode, r.total, r.correct, r.elapsed, (r.ids || []).length, (r.ids || []).join(',')].join('|');
+    var ids = r.ids || [];
+    var sig = [r.title, r.mode, r.total, r.correct, r.wrong, r.answered, r.unanswered, r.elapsed, ids.length, ids.join(','), (r.wrongIds || []).join(','), r.answers ? Object.keys(r.answers).length : 0].join('|');
     if (sig !== resultSig) {
       resultSig = sig; resultState.busy = false; resultState.text = ''; resultState.error = ''; resultState.token++;
       panel.dataset.v118Built = '';
@@ -216,19 +287,20 @@
     panel.dataset.v118Built = '1';
     panel.classList.remove('hidden');
     panel.classList.add('v118-result-ai');
+    var charts = resultChartsHTML(r);
     if (resultState.busy) {
-      panel.innerHTML = '<div class="v118-result-ai-head"><div><span class="v118-eyebrow">AI STUDY REPORT</span><h3>正在生成本次 AI 大数据总结…</h3></div></div><div class="v118-loading"><span></span><span></span><span></span><p>结合本次答题情况分析薄弱模块和复习重点，请稍候。</p></div>';
+      panel.innerHTML = '<div class="v118-result-ai-head"><div><span class="v118-eyebrow">AI STUDY REPORT</span><h3>正在生成本次 AI 大数据总结…</h3></div></div>' + charts + '<div class="v118-loading"><span></span><span></span><span></span><p>已经生成上方答题图表；AI 正在结合本次数据写文字总结和复习建议，请稍候。</p></div>';
       return;
     }
     if (resultState.text) {
-      panel.innerHTML = '<div class="v118-result-ai-head"><div><span class="v118-eyebrow">AI STUDY REPORT</span><h3>本次 AI 大数据总结</h3></div><button type="button" class="btn btn-soft btn-sm" id="v118ResultAiBtn">重新生成</button></div><div class="v118-result-ai-text">' + E(resultState.text) + '</div><div class="v118-hint">AI 总结已保存到学习记录并参与多端同步。</div>';
+      panel.innerHTML = '<div class="v118-result-ai-head"><div><span class="v118-eyebrow">AI STUDY REPORT</span><h3>本次 AI 大数据总结</h3></div><button type="button" class="btn btn-soft btn-sm" id="v118ResultAiBtn">重新生成</button></div>' + charts + '<div class="v118-result-ai-text">' + E(resultState.text) + '</div><div class="v118-hint">AI 总结已保存到学习记录并参与多端同步；上方图表按本次实际答题结果生成。</div>';
       return;
     }
     if (resultState.error) {
-      panel.innerHTML = '<div class="v118-result-ai-head"><div><span class="v118-eyebrow">AI STUDY REPORT</span><h3>AI 大数据总结</h3></div><button type="button" class="btn btn-soft btn-sm" id="v118ResultAiBtn">重试</button></div><div class="v118-error-box">生成失败：' + E(resultState.error) + '</div>';
+      panel.innerHTML = '<div class="v118-result-ai-head"><div><span class="v118-eyebrow">AI STUDY REPORT</span><h3>AI 大数据总结</h3></div><button type="button" class="btn btn-soft btn-sm" id="v118ResultAiBtn">重试</button></div>' + charts + '<div class="v118-error-box">生成失败：' + E(resultState.error) + '</div>';
       return;
     }
-    panel.innerHTML = '<div class="v118-result-ai-head"><div><span class="v118-eyebrow">AI STUDY REPORT</span><h3>要不要来一份 AI 大数据总结？</h3><p class="v118-sub">可选：分析本次正确率、各知识点表现和典型错题，给出接下来几天的复习建议。</p></div><button type="button" class="btn btn-primary" id="v118ResultAiBtn">生成 AI 总结</button></div>';
+    panel.innerHTML = '<div class="v118-result-ai-head"><div><span class="v118-eyebrow">AI STUDY REPORT</span><h3>要不要来一份 AI 大数据总结？</h3><p class="v118-sub">上方图表已按本次答题数据生成；点击后还会结合各知识点表现和典型错题，给出接下来几天的复习建议。</p></div><button type="button" class="btn btn-primary" id="v118ResultAiBtn">生成 AI 总结</button></div>' + charts;
   }
 
   function generateResultSummary() {
@@ -240,26 +312,23 @@
     if (typeof R.isConfigured === 'function' && !R.isConfigured()) { B.toast('还没有配置 AI 接口。请先打开 AI 面板 → 设置，填写 API Key 并保存。', 'bad'); return; }
     var ids = r.ids || [];
     var wrongIds = (r.wrongIds || []).filter(function (id) { return B.Q_BY_ID.has(id); });
-    var by = {};
-    ids.forEach(function (id) {
-      var q = B.Q_BY_ID.get(id); if (!q) return;
-      var m = moduleName(q);
-      var x = by[m] || (by[m] = { total: 0, wrong: 0 });
-      x.total++;
-      if (wrongIds.indexOf(id) >= 0) x.wrong++;
-      else if (r.answers && r.answers[id] === '不知道') x.wrong++;
-    });
+    var chart = resultChartData(r);
     var lines = [];
     lines.push('【本次练习概况】标题：' + (r.title || '练习') + '；总题数：' + r.total + '；答对：' + r.correct + '；答错：' + r.wrong + '；未答：' + r.unanswered + '；用时（秒）：' + Math.round((r.elapsed || 0) / 1000) + '。');
-    lines.push('【各模块表现】');
-    Object.keys(by).forEach(function (name) { var x = by[name]; lines.push('- ' + name + '：共 ' + x.total + ' 题，错 ' + x.wrong + ' 题，正确率 ' + (x.total ? Math.round((x.total - x.wrong) / x.total * 100) : 0) + '%。'); });
+    lines.push('【上方图表：答题分布图】答对 ' + chart.correct + ' 题（' + chart.correctPct + '%），错误 ' + chart.wrong + ' 题（' + chart.wrongPct + '%），未答 ' + chart.unanswered + ' 题（' + chart.unansweredPct + '%），共 ' + chart.total + ' 题。');
+    lines.push('【上方图表：模块正确率图（由低到高，图中展示最弱的 ' + Math.min(6, chart.modules.length) + ' 个模块）】');
+    if (!chart.modules.length) lines.push('- 本次没有可识别的模块信息。');
+    chart.modules.forEach(function (x, i) {
+      lines.push('- ' + (i < 6 ? '[图中] ' : '[未画入图表] ') + x.name + '：共 ' + x.total + ' 题，正确 ' + x.correct + ' 题，未掌握/错漏 ' + x.wrong + ' 题，正确率 ' + x.pct + '%。');
+    });
+    if (chart.modules.length > 6) lines.push('（图中只画了正确率最低的 6 个模块，完整数据见上面的全部模块明细。）');
     lines.push('【典型错题（最多 40 题）】');
     wrongIds.slice(0, 40).forEach(function (id, i) {
       var q = B.Q_BY_ID.get(id);
       var given = r.answers ? r.answers[id] : '';
       lines.push((i + 1) + '. [' + moduleName(q) + '] ' + String(q.stem || '').replace(/\s+/g, ' ').slice(0, 130) + ' ｜ 正确答案：' + B.answerLabel(q) + ' ｜ 我的作答：' + (given === '__unknown__' || given === '不知道' ? '不会' : (given || '未作答')) + (q.explanation ? ' ｜ 题库解析：' + String(q.explanation).replace(/\s+/g, ' ').slice(0, 120) : ''));
     });
-    var system = '你是一位专业的铁路货运考试学习教练。请根据本次练习数据写一份简洁、具体、可执行的中文学习总结。不要编造数据，不要复述题目全文。按以下小标题输出：\n一、整体表现（2~3句）\n二、薄弱知识点（按模块列出正确率和问题）\n三、典型错题点评（选最有代表性的 3~6 题，指出错因和记忆要点；如果错题为0就说明本次没有错题并给巩固建议）\n四、下一步复习计划（可按1天/3天/7天给安排）\n控制在 500~900 字，语气像老师，不要空话套话，不要 Markdown 表格。';
+    var system = '你是一位专业的铁路货运考试学习教练。请根据本次练习数据写一份简洁、具体、可执行的中文学习总结。不要编造数据，不要复述题目全文。结果页已按同一份数据展示两张图：界面上的《答题分布图》《模块正确率图》，用户消息里的【上方图表：答题分布图】【上方图表：模块正确率图】就是它们的逐项数据。总结中要适当引用这两张图表作为论据（例如“从答题分布图看，本次错误主要集中在……”“模块正确率图显示，最低的是……”），让判断有图像数据支撑；不要写成通篇纯文字分点，也不要把图表数字从头到尾照抄一遍。按以下小标题输出：\n一、整体表现（2~3句，可结合答题分布图）\n二、薄弱知识点（结合模块正确率图，按模块列出正确率和问题）\n三、典型错题点评（选最有代表性的 3~6 题，指出错因和记忆要点；如果错题为0就说明本次没有错题并给巩固建议）\n四、下一步复习计划（可按1天/3天/7天给安排）\n控制在 500~900 字，语气像老师，不要空话套话，不要 Markdown 表格。';
     var messages = [{ role: 'system', content: system }, { role: 'user', content: lines.join('\n') }];
     resultState.busy = true; resultState.error = ''; resultState.text = '';
     var token = ++resultState.token;
