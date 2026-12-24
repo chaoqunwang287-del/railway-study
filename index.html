@@ -3338,7 +3338,7 @@ html[data-theme="dark"] #favBtn.active { color: #fbc84a; border-color: rgba(245,
 }
 
 </style>
-<link rel="stylesheet" href="v118.css?v=1.25.0">
+<link rel="stylesheet" href="v118.css?v=1.26.0">
 </head>
 <body data-view="home">
 
@@ -3416,7 +3416,7 @@ html[data-theme="dark"] #favBtn.active { color: #fbc84a; border-color: rgba(245,
   <section class="view view-home" id="view-home">
     <div class="hero">
       <div class="hero-main">
-<button type="button" class="hero-badge version-badge" id="versionBtn" title="查看版本更新日志"><span class="pulse-dot"></span> 2026 版 · 纯净分享版 <b id="appVersionLabel">v1.25.0</b><svg><use href="#i-chevron-down"></use></svg></button>
+<button type="button" class="hero-badge version-badge" id="versionBtn" title="查看版本更新日志"><span class="pulse-dot"></span> 2026 版 · 纯净分享版 <b id="appVersionLabel">v1.26.0</b><svg><use href="#i-chevron-down"></use></svg></button>
         <h1>铁路货运<em>学习站</em></h1>
         <p class="hero-sub">按等级、专题、题型练习，支持随机抽题和模拟考试；也可以导入自己的 Word / Excel / PDF 题库。</p>
         <div class="hero-btns">
@@ -4672,6 +4672,22 @@ window.QUIZ = {
   }
 
   var storageWarned = false;
+  var STORAGE_FALLBACK_DB = 'rail_quiz_storage_fallback_v1';
+  var STORAGE_FALLBACK_KEY = 'latest';
+  var STORAGE_RECLAIM_KEYS = [
+    'rail_v118_snapshots_v1',
+    'rail_v118_last_backup_snapshot',
+    'rail_ai_pureshare_models_v1',
+    'rail_ai_pureshare_cache_fallback_v1',
+    'rail_quiz_pureshare_progress_recovery_backup_v1'
+  ];
+  var spareDbPromise = null;
+  var spareQueue = Promise.resolve();
+  var spareKnown = false;
+  var storageSaveSeq = 0;
+  var storageMode = 'local';
+  var storageNoticeFlags = {};
+  var spareLastError = '';
   var store = loadStore();
   var IMPORTED_IDS = new Set();
 
@@ -4815,16 +4831,176 @@ window.QUIZ = {
     }
   }
 
+  function storageTrySet(raw) {
+    try { localStorage.setItem(STORAGE_KEY, raw); return true; } catch (err) { return false; }
+  }
+  function storageNoticeOnce(key, message, kind) {
+    if (storageNoticeFlags[key]) return;
+    storageNoticeFlags[key] = true;
+    toast(message, kind);
+  }
+  function storageState() {
+    return { mode: storageMode, spareKnown: spareKnown, hasFallbackDb: !!spareDbPromise, lastError: spareLastError };
+  }
+  function storageReclaimLocalCopy(raw) {
+    for (var i = 0; i < STORAGE_RECLAIM_KEYS.length; i++) {
+      var key = STORAGE_RECLAIM_KEYS[i];
+      try {
+        if (localStorage.getItem(key) == null) continue;
+        localStorage.removeItem(key);
+        if (storageTrySet(raw)) return key;
+      } catch (e) {}
+    }
+    return '';
+  }
+  function spareOpen() {
+    if (spareDbPromise) return spareDbPromise;
+    spareDbPromise = new Promise(function (resolve, reject) {
+      if (!window.indexedDB) { reject(new Error('IndexedDB unavailable')); return; }
+      var req, done = false;
+      try { req = window.indexedDB.open(STORAGE_FALLBACK_DB, 1); }
+      catch (e) { reject(e); return; }
+      req.onupgradeneeded = function () {
+        try {
+          var db = req.result;
+          if (!db.objectStoreNames.contains('kv')) db.createObjectStore('kv');
+        } catch (e) {}
+      };
+      req.onsuccess = function () {
+        if (done) { try { req.result.close(); } catch (e) {} return; }
+        done = true; resolve(req.result);
+      };
+      req.onerror = function () {
+        if (done) return; done = true;
+        reject(req.error || new Error('IndexedDB open failed'));
+      };
+      req.onblocked = function () {
+        if (done) return; done = true;
+        reject(new Error('IndexedDB blocked'));
+      };
+    });
+    spareDbPromise.catch(function () { spareDbPromise = null; });
+    return spareDbPromise;
+  }
+  function spareRun(mode, task) {
+    return spareOpen().then(function (db) {
+      return new Promise(function (resolve, reject) {
+        var tx, req, result;
+        try { tx = db.transaction('kv', mode); req = task(tx.objectStore('kv')); }
+        catch (e) { reject(e); return; }
+        if (req) req.onsuccess = function () { result = req.result; };
+        tx.oncomplete = function () { resolve(result); };
+        tx.onerror = tx.onabort = function () {
+          reject(tx.error || (req && req.error) || new Error('IndexedDB transaction failed'));
+        };
+      });
+    });
+  }
+  function spareGet() {
+    return spareRun('readonly', function (st) { return st.get(STORAGE_FALLBACK_KEY); }).then(function (rec) {
+      return rec && typeof rec.raw === 'string' ? rec : null;
+    });
+  }
+  function sparePut(raw, seq) {
+    return spareRun('readwrite', function (st) {
+      return st.put({ raw: raw, savedAt: Date.now(), seq: seq }, STORAGE_FALLBACK_KEY);
+    });
+  }
+  function spareDel() {
+    return spareRun('readwrite', function (st) { return st.delete(STORAGE_FALLBACK_KEY); });
+  }
+  function storageQueueSpareDelete(seq) {
+    if (!spareKnown) return;
+    spareQueue = spareQueue.catch(function () {}).then(function () {
+      if (seq !== storageSaveSeq || storageMode !== 'local' || !spareKnown) return;
+      return spareDel().then(function () {
+        if (seq === storageSaveSeq && storageMode === 'local') spareKnown = false;
+      });
+    }).catch(function () {});
+  }
+  function storagePrimarySaved(seq, reclaimed) {
+    if (seq !== storageSaveSeq) return;
+    storageMode = 'local';
+    if (reclaimed) {
+      storageNoticeOnce('reclaimed', '存储空间紧张，已清理旧的本机同步备份并保存学习进度。建议导出备份或连接云端同步。', 'ok');
+    }
+    storageQueueSpareDelete(seq);
+  }
+  function storageFallbackSave(raw, seq) {
+    spareQueue = spareQueue.catch(function () {}).then(function () {
+      if (seq !== storageSaveSeq) return;
+      return sparePut(raw, seq).then(function () {
+        if (seq !== storageSaveSeq) return;
+        spareKnown = true;
+        storageMode = 'shadow';
+        storageNoticeOnce('shadow', '浏览器主存储空间不足，已自动改用备用存储保存进度。请及时到「数据备份」导出或连接云端同步。', 'ok');
+      }).catch(function (err) {
+        if (seq !== storageSaveSeq) return;
+        spareLastError = String(err && err.message || err || 'IndexedDB write failed');
+        storageMode = 'failed';
+        storageWarned = true;
+        storageNoticeOnce('failed', '浏览器存储空间不足，学习进度可能无法保存。请立即导出备份并检查浏览器存储权限。', 'bad');
+      });
+    }).catch(function () {});
+  }
+  function storageDiscardFallback() {
+    var done = spareQueue.catch(function () {}).then(function () { return spareDel(); }).then(function () {
+      spareKnown = false;
+    });
+    spareQueue = done.catch(function () {});
+    return done;
+  }
+  var storageRecoveryPromise = null;
+  function storageRecoverFromFallback() {
+    if (storageRecoveryPromise) return storageRecoveryPromise;
+    storageRecoveryPromise = spareGet().then(function (rec) {
+      if (!rec || typeof rec.raw !== 'string') return false;
+      spareKnown = true;
+      var localNewer = false, localAt = 0, localRaw = null;
+      try {
+        localRaw = localStorage.getItem(STORAGE_KEY);
+        if (localRaw) {
+          var localObj = normalizeStore(JSON.parse(localRaw));
+          localAt = Number(localObj.settings && localObj.settings.lastChangeAt) || 0;
+          // If both writes share a millisecond, the fallback write happened after the
+          // primary attempt failed, so an equal timestamp must not discard recovery data.
+          if (Number(rec.savedAt) < localAt) localNewer = true;
+        }
+      } catch (e) {}
+      if (localNewer) {
+        return spareDel().then(function () { spareKnown = false; return false; }).catch(function () { return false; });
+      }
+      var next = null;
+      try { next = JSON.parse(rec.raw); } catch (e) { next = null; }
+      if (!next || typeof next !== 'object') {
+        return spareDel().then(function () { spareKnown = false; return false; }).catch(function () { return false; });
+      }
+      try {
+        if (window.__railV118Bridge && typeof window.__railV118Bridge.applyExternalStore === 'function') {
+          window.__railV118Bridge.applyExternalStore(next);
+          if (storageMode !== 'local') storageMode = 'shadow';
+          storageNoticeOnce('restored', '已从浏览器备用存储恢复最新学习进度。建议导出备份或连接云端同步。', 'ok');
+          try { if (window.V118 && typeof window.V118.refresh === 'function') window.V118.refresh(); } catch (e) {}
+          return true;
+        }
+      } catch (e) {}
+      return false;
+    }).catch(function (err) { spareLastError = String(err && err.message || err || 'IndexedDB read failed'); return false; });
+    return storageRecoveryPromise;
+  }
+
   function saveStore() {
     syncBeforeSave();
-    try {
-      localStorage.setItem(STORAGE_KEY, JSON.stringify(store));
-    } catch (err) {
-      if (!storageWarned) {
-        storageWarned = true;
-        toast('浏览器存储空间不足，学习进度可能无法保存', 'bad');
-      }
+    var raw;
+    try { raw = JSON.stringify(store); } catch (err) {
+      if (!storageWarned) storageNoticeOnce('failed', '浏览器存储空间不足，学习进度可能无法保存。请立即导出备份并检查浏览器存储权限。', 'bad');
+      return;
     }
+    var seq = ++storageSaveSeq;
+    if (storageTrySet(raw)) { storagePrimarySaved(seq, ''); return; }
+    var reclaimed = storageReclaimLocalCopy(raw);
+    if (reclaimed) { storagePrimarySaved(seq, reclaimed); return; }
+    storageFallbackSave(raw, seq);
   }
 
   function preferredPracticeCount() {
@@ -10934,7 +11110,7 @@ window.QUIZ = {
     var missingModuleCount = all.filter(function (q) { return !String(q.module || '').trim(); }).length;
     var aiModuleLabel = !modules.length ? '用 AI 划分知识点模块' : (missingModuleCount > 0 ? '用 AI 补全知识点模块（缺 ' + missingModuleCount + ' 题）' : '用 AI 重新划分知识点模块');
     var html =
-      '<div class="modal-head"><div><h2>练习导入题库</h2><p>' + esc(bank.name) + ' · 共 ' + all.length + ' 题</p></div>' +
+      '<div class="modal-head"><div><h2>练习导入题库</h2><p class="v118-bank-modal-head"><span class="v118-bank-modal-name">' + esc(bank.name) + '</span><button type="button" class="v118-bank-title-edit" data-v118-rename-bank-title="' + esc(id) + '" aria-label="修改题库名称" title="修改题库名称"><svg><use href="#i-edit"></use></svg></button><span> · 共 ' + all.length + ' 题</span></p></div>' +
         '<button type="button" class="modal-close" data-close aria-label="关闭"><svg><use href="#i-x"></use></svg></button></div>' +
       '<div class="import-practice-form">' +
         '<div id="impPracticeModuleArea"></div>' +
@@ -13044,8 +13220,18 @@ window.QUIZ = {
     applyQuestionScale();
   }
 
-  var APP_VERSION = 'v1.25.0';
+  var APP_VERSION = 'v1.26.0';
   var CHANGELOG = [
+    {
+      version: 'v1.26.0',
+      round: 29,
+      changes: [
+        '已导入题库进入练习设置后，题库名称旁新增铅笔编辑图标：点击即可改名，确认后题库卡片、题目归属、导出文件名和正在打开的弹窗会立即使用新名称，并正常保存和同步；取消或留空不会改动原名',
+        '修复浏览器存储空间不足时可能无法保存学习进度的问题：保存失败时会先只清理可舍弃的本机同步旧快照并重试，学习记录、题库、错题、笔记和设置不会被清理；仍不足时自动改用浏览器 IndexedDB 备用存储，刷新后自动恢复最新进度并回写主存储，过期备用副本不会覆盖更新的记录',
+        '主存储和备用存储都失败时会保留当前内存进度，并明确提示「学习进度可能无法保存」，提醒立即导出备份或开启云端同步；新增存储容错回归覆盖旧快照回收、IndexedDB 备用保存、刷新恢复、过期副本保护及双存储失败警告',
+        '更新 README 的本地存储容错说明与题库弹窗内改名操作说明；新增和既有全量回归通过，不改变既有题库、答题记录、AI 设置及多端同步的数据格式'
+      ]
+    },
     {
       version: 'v1.25.0',
       round: 28,
@@ -14313,6 +14499,9 @@ window.QUIZ = {
     },
     syncSoon: syncBeforeSave,
     openSyncDialog: openSyncDialog,
+    storageState: storageState,
+    storageRecoverFromFallback: storageRecoverFromFallback,
+    storageDiscardFallback: storageDiscardFallback,
     saveAiAnalysis: function (id, text, mode, extra) {
       var q = Q_BY_ID.get(id);
       if (!q) return false;
@@ -14369,6 +14558,9 @@ window.QUIZ = {
     syncRequestSoon: syncRequestSoon,
     openImportedBankPractice: openImportedBankPractice,
     openSyncDialog: openSyncDialog,
+    storageState: storageState,
+    storageRecoverFromFallback: storageRecoverFromFallback,
+    storageDiscardFallback: storageDiscardFallback,
     getSyncInfo: function () {
       return { configured: syncConfigured(), busy: syncBusy, lastAt: syncLastAt, lastError: syncLastError };
     },
@@ -14381,10 +14573,15 @@ window.QUIZ = {
     }
   };
 
+  function startStorageRecovery() {
+    setTimeout(function () { try { Promise.resolve(storageRecoverFromFallback()).catch(function () {}); } catch (e) {} }, 0);
+  }
   if (document.readyState === 'loading') {
     document.addEventListener('DOMContentLoaded', init);
+    document.addEventListener('DOMContentLoaded', startStorageRecovery);
   } else {
     init();
+    startStorageRecovery();
   }
 })();
 
@@ -17946,6 +18143,39 @@ window.QUIZ = {
   var PROGRESS_KEY = 'rail_quiz_pureshare_progress_v1';
   var BACKUP_KEY = 'rail_quiz_pureshare_progress_recovery_backup_v1';
   var checking = false;
+  function clearSpareProgress(done) {
+    var finished = false;
+    function finish() {
+      if (finished) return;
+      finished = true;
+      setTimeout(done, 0);
+    }
+    try {
+      if (!window.indexedDB) { finish(); return; }
+      var req = window.indexedDB.open('rail_quiz_storage_fallback_v1', 1);
+      req.onupgradeneeded = function () {
+        try {
+          var db = req.result;
+          if (!db.objectStoreNames.contains('kv')) db.createObjectStore('kv');
+        } catch (e) {}
+      };
+      req.onerror = finish;
+      req.onblocked = finish;
+      req.onsuccess = function () {
+        var db = req.result;
+        try {
+          var tx = db.transaction('kv', 'readwrite');
+          tx.objectStore('kv').delete('latest');
+          tx.oncomplete = function () { try { db.close(); } catch (e) {} finish(); };
+          tx.onerror = tx.onabort = function () { try { db.close(); } catch (e) {} finish(); };
+        } catch (e) {
+          try { db.close(); } catch (err) {}
+          finish();
+        }
+      };
+      setTimeout(finish, 1500);
+    } catch (e) { finish(); }
+  }
   function showBootRecovery() {
     if (checking || document.getElementById('bootRecovery')) return;
     if (document.querySelector('.view.active')) return;
@@ -17969,7 +18199,7 @@ window.QUIZ = {
         if (raw) localStorage.setItem(BACKUP_KEY, raw);
       } catch (e) {}
       try { localStorage.removeItem(PROGRESS_KEY); } catch (e) {}
-      location.reload();
+      clearSpareProgress(function () { location.reload(); });
     });
     window.__railBootRecoveryShown = true;
   }
@@ -17980,7 +18210,7 @@ window.QUIZ = {
   if (document.readyState === 'complete') setTimeout(showBootRecovery, 500);
 })();
 </script>
-<script src="v118.js?v=1.25.0"></script>
-<script src="v118-ai.js?v=1.25.0"></script>
+<script src="v118.js?v=1.26.0"></script>
+<script src="v118-ai.js?v=1.26.0"></script>
 </body>
 </html>
