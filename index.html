@@ -561,7 +561,7 @@ h1, h2, h3, h4, p { margin: 0; }
 
 .setup { padding: 28px; }
 
-.level-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 11px; }
+.level-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 300px), 1fr)); gap: 11px; }
 
 .level-card {
   position: relative;
@@ -1825,7 +1825,6 @@ html[data-theme="dark"] .stem-mark { background: rgba(255, 205, 70, .34); color:
   .hero { grid-template-columns: minmax(0, 1fr) 260px; padding: 42px 40px; }
   .home-columns { grid-template-columns: 1fr; }
   .chapter-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
-  .level-grid { grid-template-columns: repeat(3, 1fr); }
   .practice-body { grid-template-columns: minmax(0, 1fr) 260px; }
   .palette { grid-template-columns: repeat(4, 1fr); }
 }
@@ -3383,7 +3382,7 @@ html[data-theme="dark"] .modal:not(.builder-modal) > .modal-foot {
 }
 
 </style>
-<link rel="stylesheet" href="v118.css?v=1.31.0">
+<link rel="stylesheet" href="v118.css?v=1.32.0">
 </head>
 <body data-view="home">
 
@@ -3462,7 +3461,7 @@ html[data-theme="dark"] .modal:not(.builder-modal) > .modal-foot {
   <section class="view view-home" id="view-home">
     <div class="hero">
       <div class="hero-main">
-<button type="button" class="hero-badge version-badge" id="versionBtn" title="查看版本更新日志"><span class="pulse-dot"></span> 2026 版 · 纯净分享版 <b id="appVersionLabel">v1.31.0</b><svg><use href="#i-chevron-down"></use></svg></button>
+<button type="button" class="hero-badge version-badge" id="versionBtn" title="查看版本更新日志"><span class="pulse-dot"></span> 2026 版 · 纯净分享版 <b id="appVersionLabel">v1.32.0</b><svg><use href="#i-chevron-down"></use></svg></button>
         <h1>铁路货运<em>学习站</em></h1>
         <p class="hero-sub">按等级、专题、题型练习，支持随机抽题和模拟考试；也可以导入自己的 Word / Excel / PDF 题库。</p>
         <div class="hero-btns">
@@ -13436,8 +13435,18 @@ window.QUIZ = {
     applyQuestionScale();
   }
 
-  var APP_VERSION = 'v1.31.0';
+  var APP_VERSION = 'v1.32.0';
   var CHANGELOG = [
+    {
+      version: 'v1.32.0',
+      round: 35,
+      changes: [
+        '收紧自动 AI 解析：只有做题时答错、且你主动打开了自动解析，才会自动展开新生成的解析；从历史错题、智能复习、答题卡跳题或切回带旧解析的题时，只显示题目和你的作答，不再自动弹出旧解析，仍可手动点 AI 核对。升级时旧缓存里未经本版确认的开启状态会关闭，关闭是持久的',
+        '练习结果新增数据图表：答题分布一眼看清答对、答错、未答的题数和占比；模块正确率按薄弱程度排列，标出最该巩固的模块。图表可点击查看模块题数，全部正确或只有一个模块等特殊情况也有清晰说明',
+        'AI 总结改为引用这些图表：区分正确率、模块掌握度和错题优先顺序，不再把低正确率简单当成粗心；总结提示词带上题目总数、各模块已答/总数、正确/错误数和未作图模块，AI 不参与图表统计，未生成 AI 总结时也能看图表',
+        '首页导入题库不再挤在一行，宽屏保持三列、较窄窗口自动两列、手机保持单列且卡片不溢出；AI 解析开关的迁移、旧解析弹出限制、图表占比与模型提示词、响应式列数均新增回归测试，并按 v1.32.0 更新离线缓存'
+      ]
+    },
     {
       version: 'v1.31.0',
       round: 34,
@@ -13818,7 +13827,7 @@ window.QUIZ = {
       : '<div class="gs-doc-empty">还没有导入规章，可在 AI 核对设置或右上角设置中导入。</div>';
     var aiRows = ai
       ? '<div class="gs-ai-current">当前模型：' + esc(ai.model || '未配置') + (ai.provider ? ' · ' + esc(ai.provider) : '') + '</div>' +
-        gsCheckRow('gsAutoExplain', '做错题自动 AI 解析', '练习中答错或点“不会”看答案后，自动展开 AI 面板并重点解析错因', ai.autoExplain !== false) +
+        gsCheckRow('gsAutoExplain', '做错题自动 AI 解析', '默认关闭；开启后，只有练习中答错或点“不会”看答案时才自动展开 AI 面板并重点解析错因', ai.autoExplain === true) +
         gsCheckRow('gsUseLibrary', '自动检索规章资料库', '每次 AI 核对时，从已导入的多份规章原文中检索相关条文', ai.useLibrary !== false) +
         gsCheckRow('gsWebSearch', '回复前先联网检索规章', '先搜索政府、国铁官网的规章内容，再让 AI 核对；未配置搜索 Key 时使用本地规章库', ai.webSearch !== false) +
         gsCheckRow('gsStrict', '严格核对模式', '没有规章原文时照常给出明确解析；不编造条款号，置信度不标为“高”', ai.strict !== false) +
@@ -14905,7 +14914,8 @@ window.QUIZ = {
     providerKeys: {},
     strict: true,
     useLibrary: true,
-    autoExplain: true,
+    autoExplain: false,
+    autoExplainMigrationDone: true,
     webSearch: true,
     deepThinking: false,
     searchProvider: 'tavily',
@@ -15464,7 +15474,11 @@ window.QUIZ = {
     else if (out.providerKeys[out.provider]) out.apiKey = out.providerKeys[out.provider];
     out.strict = out.strict !== false;
     out.useLibrary = out.useLibrary !== false;
-    out.autoExplain = out.autoExplain !== false;
+    var autoExplainMigrated = !!(s && s.autoExplainMigrationDone === true);
+    out.autoExplainMigrationDone = true;
+    // Earlier builds treated a missing switch as enabled. Reset that old default
+    // once; later explicit choices to enable automatic analysis are preserved.
+    out.autoExplain = autoExplainMigrated ? out.autoExplain === true : false;
     out.webSearch = out.webSearch !== false;
     out.deepThinking = out.deepThinking === true;
     out.searchProvider = ['tavily', 'bocha', 'serper'].indexOf(out.searchProvider) >= 0 ? out.searchProvider : 'tavily';
@@ -17376,7 +17390,7 @@ window.QUIZ = {
             '<small>保存在本机浏览器 localStorage；开启 GitHub Gist 云端同步后会随同步数据写入你的私有 Gist。共用电脑请勿保存。</small></div>' +
           '<label class="rail-ai-check"><input type="checkbox" id="railAiStrict"' + (s.strict ? ' checked' : '') + '><span><b>严格核对模式</b><span>没有规章原文时照常给出明确解析；不编造条款号，置信度不标为“高”。建议保持开启。</span></span></label>' +
           '<label class="rail-ai-check"><input type="checkbox" id="railAiUseLib"' + (s.useLibrary ? ' checked' : '') + '><span><b>自动检索规章资料库</b><span>每次核对时，从已导入的规章原文中检索相关条文，随问题一起发送。</span></span></label>' +
-          '<label class="rail-ai-check"><input type="checkbox" id="railAiAutoExplain"' + (s.autoExplain !== false ? ' checked' : '') + '><span><b>做错题自动 AI 解析</b><span>练习中答错或点“不会”看答案后，自动展开 AI 面板并重点解析错因；需要先配置 AI 接口。</span></span></label>' +
+          '<label class="rail-ai-check"><input type="checkbox" id="railAiAutoExplain"' + (s.autoExplain === true ? ' checked' : '') + '><span><b>做错题自动 AI 解析</b><span>默认关闭；开启后，只有练习中答错或点“不会”看答案时才自动展开 AI 面板并重点解析错因；需要先配置 AI 接口。仅查看题目、切换答题卡、进入回顾或历史错题不会自动打开旧解析。</span></span></label>' +
           '<div class="rail-ai-web-box">' +
             '<label class="rail-ai-check"><input type="checkbox" id="railAiWebSearch"' + (s.webSearch ? ' checked' : '') + '><span><b>回复前先联网检索规章</b><span>先搜索政府、国铁官网的规章内容，再让 AI 核对；未配置搜索 Key 时自动改用本地规章库。</span></span></label>' +
             '<div class="rail-ai-grid2">' +
@@ -17752,7 +17766,7 @@ window.QUIZ = {
   var autoExplainHintShown = false;
   function autoExplainCurrent(opts) {
     opts = opts || {};
-    if (state.settings.autoExplain === false) return;
+    if (state.settings.autoExplain !== true) return;
     if (!state.settings.apiKey && !isLocalEndpoint()) {
       if (!autoExplainHintShown) {
         autoExplainHintShown = true;
@@ -17770,7 +17784,8 @@ window.QUIZ = {
       host: 'practice',
       qid: q.id,
       chosen: opts.chosen,
-      auto: 'wrong'
+      auto: 'wrong',
+      force: true
     });
   }
 
@@ -18335,15 +18350,9 @@ window.QUIZ = {
       state.currentQ = d.q;
       state.currentChosen = d.chosen || null;
       refreshContext();
-      // Respect the saved "auto AI explain" choice. Saved analyses remain available
-      // through the manual AI button, but must not pull the learner into the panel
-      // while flipping through questions (especially from the answer card).
-      if (changed && d.source === 'practice' && d.mode !== 'exam' && !d.suppressAutoAi && state.settings.autoExplain !== false) {
-        var saved = savedNoteFor(d.q);
-        if (saved) {
-          window.RailAI.open({ host: 'practice', qid: d.q.id, chosen: d.chosen, saved: true });
-        }
-      }
+      // Viewing a question never opens a saved AI analysis automatically. Even
+      // when automatic wrong-answer analysis is enabled, the panel is opened only
+      // by the wrong-answer path in autoExplainCurrent or by clicking the AI button.
     });
   }
 
@@ -18481,7 +18490,7 @@ window.QUIZ = {
   if (document.readyState === 'complete') setTimeout(showBootRecovery, 500);
 })();
 </script>
-<script src="v118.js?v=1.31.0"></script>
-<script src="v118-ai.js?v=1.31.0"></script>
+<script src="v118.js?v=1.32.0"></script>
+<script src="v118-ai.js?v=1.32.0"></script>
 </body>
 </html>
