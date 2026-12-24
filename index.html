@@ -867,6 +867,9 @@ h1, h2, h3, h4, p { margin: 0; }
 .font-size-ctrl span { min-width: 31px; text-align: center; color: var(--muted); font-size: 8.5px; font-variant-numeric: tabular-nums; }
 
 .q-stem { margin: 21px 0 26px; font-size: calc(21px * var(--q-scale, 1)); font-weight: 500; line-height: 1.85; letter-spacing: .1px; }
+.q-stem-row { display: flex; align-items: flex-start; gap: 10px; margin: 21px 0 26px; }
+.q-stem-row > .q-stem { flex: 1; min-width: 0; margin: 0; }
+.q-stem-row > .q-type-lead { flex: none; height: 24px; margin-top: 8px; padding: 0 10px; font-size: 11.5px; font-weight: 800; letter-spacing: .02em; }
 
 .blank,
 .stem-blank {
@@ -1970,6 +1973,8 @@ html[data-theme="dark"] .stem-mark { background: rgba(255, 205, 70, .34); color:
   .practice-head-actions .btn span { display: none; }
   .question-card { padding: 20px 17px 17px; min-height: 0; border-radius: 16px; scroll-margin-top: 76px; }
   .q-stem { margin: 16px 0 20px; font-size: calc(18px * var(--q-scale, 1)); line-height: 1.8; }
+  .q-stem-row { gap: 8px; margin: 16px 0 20px; }
+  .q-stem-row > .q-type-lead { height: 22px; margin-top: 5px; padding: 0 8px; font-size: 10.5px; }
   .option { padding: 12px 13px; gap: 11px; }
   .option-key { width: 27px; height: 27px; }
   .option-text { font-size: 13.5px; }
@@ -3341,7 +3346,7 @@ html[data-theme="dark"] #favBtn.active { color: #fbc84a; border-color: rgba(245,
 }
 
 </style>
-<link rel="stylesheet" href="v118.css?v=1.29.0">
+<link rel="stylesheet" href="v118.css?v=1.30.0">
 </head>
 <body data-view="home">
 
@@ -3420,7 +3425,7 @@ html[data-theme="dark"] #favBtn.active { color: #fbc84a; border-color: rgba(245,
   <section class="view view-home" id="view-home">
     <div class="hero">
       <div class="hero-main">
-<button type="button" class="hero-badge version-badge" id="versionBtn" title="查看版本更新日志"><span class="pulse-dot"></span> 2026 版 · 纯净分享版 <b id="appVersionLabel">v1.29.0</b><svg><use href="#i-chevron-down"></use></svg></button>
+<button type="button" class="hero-badge version-badge" id="versionBtn" title="查看版本更新日志"><span class="pulse-dot"></span> 2026 版 · 纯净分享版 <b id="appVersionLabel">v1.30.0</b><svg><use href="#i-chevron-down"></use></svg></button>
         <h1>铁路货运<em>学习站</em></h1>
         <p class="hero-sub">按等级、专题、题型练习，支持随机抽题和模拟考试；也可以导入自己的 Word / Excel / PDF 题库。</p>
         <div class="hero-btns">
@@ -3555,7 +3560,6 @@ html[data-theme="dark"] #favBtn.active { color: #fbc84a; border-color: rgba(245,
         <div class="q-meta">
           <span class="tag tag-part hidden" id="qPart">题库</span>
           <span class="tag tag-ghost" id="qCat">专题</span>
-          <span class="tag tag-type" id="qType">单选题</span>
           <span class="q-folder-chip" id="practiceFolderRow" title="答错或点「不会」时自动归入所选错题目录">
             <svg><use href="#i-book"></use></svg>
             <span class="q-folder-label">错题</span>
@@ -3601,7 +3605,10 @@ html[data-theme="dark"] #favBtn.active { color: #fbc84a; border-color: rgba(245,
             <div class="q-tag-quick-list" id="qTagQuickCustomList"></div>
           </div>
         </div>
-        <div class="q-stem" id="qStem"></div>
+        <div class="q-stem-row" id="qStemRow">
+          <span class="tag tag-type q-type-lead" id="qType">单选题</span>
+          <div class="q-stem" id="qStem"></div>
+        </div>
         <div class="options" id="qOptions"></div>
         <div class="dont-know-row hidden" id="dontKnowRow">
           <button type="button" class="dont-know-btn" id="dontKnowBtn">
@@ -13392,8 +13399,18 @@ window.QUIZ = {
     applyQuestionScale();
   }
 
-  var APP_VERSION = 'v1.29.0';
+  var APP_VERSION = 'v1.30.0';
   var CHANGELOG = [
+    {
+      version: 'v1.30.0',
+      round: 33,
+      changes: [
+        '刷题时把题型徽标直接放到题干首行的左侧：单选题、多选题、判断题、填空题、简答题都能一眼看清，不用再到顶部信息栏里找',
+        '题型徽标和题干在同一行对齐，题干较长时正常换行且不会压到徽标；桌面端和手机端都保持紧凑阅读间距，考试、错题重练等共用练习页的模式也随之生效',
+        '调整只涉及练习页排版，不改题干、题型判定、答案、选项、解析或作答记录；填空题的横线仍按原样显示在题干中',
+        '新增五类题型徽标位置与文案的自动化回归，并按 v1.30.0 刷新离线缓存与发布版本校验'
+      ]
+    },
     {
       version: 'v1.29.0',
       round: 32,
@@ -18413,7 +18430,7 @@ window.QUIZ = {
   if (document.readyState === 'complete') setTimeout(showBootRecovery, 500);
 })();
 </script>
-<script src="v118.js?v=1.29.0"></script>
-<script src="v118-ai.js?v=1.29.0"></script>
+<script src="v118.js?v=1.30.0"></script>
+<script src="v118-ai.js?v=1.30.0"></script>
 </body>
 </html>
