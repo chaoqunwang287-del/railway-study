@@ -282,6 +282,148 @@
   }
 
   /* ---------------- 已添加题库改名 ---------------- */
+  var importDrag = null;
+  var IMPORT_DRAG_SELECTOR = '.imported-level-card[data-import-id], .import-card[data-import-id]';
+
+  function importDragSiblings(parent, card) {
+    return $$(IMPORT_DRAG_SELECTOR, parent).filter(function (c) { return c !== card; });
+  }
+  function finishImportDrag(success) {
+    var d = importDrag;
+    if (!d) return;
+    importDrag = null;
+    try { if (d.handle.releasePointerCapture) d.handle.releasePointerCapture(d.pointerId); } catch (e) {}
+    document.removeEventListener('pointermove', onImportDragMove, true);
+    document.removeEventListener('pointerup', onImportDragUp, true);
+    document.removeEventListener('pointercancel', onImportDragCancel, true);
+    if (!d.active) return;
+    document.body.classList.remove('v118-drag-active');
+    d.card.classList.remove('v118-dragging');
+    // A drop must not also count as a click on the bank card (which would open practice).
+    suppressImportClickUntil = Date.now() + 450;
+    if (success) {
+      if (d.placeholder && d.placeholder.parentNode === d.parent) d.parent.insertBefore(d.card, d.placeholder);
+      if (d.placeholder && d.placeholder.parentNode) d.placeholder.parentNode.removeChild(d.placeholder);
+      if (d.oldStyle == null) d.card.removeAttribute('style'); else d.card.setAttribute('style', d.oldStyle);
+      commitImportDragOrder(d);
+    } else {
+      if (d.placeholder && d.placeholder.parentNode) d.parent.insertBefore(d.card, d.placeholder);
+      if (d.placeholder && d.placeholder.parentNode) d.placeholder.parentNode.removeChild(d.placeholder);
+      if (d.oldStyle == null) d.card.removeAttribute('style'); else d.card.setAttribute('style', d.oldStyle);
+      if (d.originalAnchor && d.originalAnchor.parentNode === d.parent) d.parent.insertBefore(d.card, d.originalAnchor);
+    }
+  }
+  var suppressImportClickUntil = 0;
+  document.addEventListener('click', function (e) {
+    if (Date.now() >= suppressImportClickUntil) return;
+    e.preventDefault();
+    e.stopPropagation();
+    if (e.stopImmediatePropagation) e.stopImmediatePropagation();
+  }, true);
+  function commitImportDragOrder(d) {
+    var parent = d.parent;
+    var ids = $$(IMPORT_DRAG_SELECTOR, parent).map(function (c) { return c.getAttribute('data-import-id'); }).filter(Boolean);
+    if (!ids.length) return;
+    var byId = {};
+    (B.store.imports || []).forEach(function (b) { if (b && b.id) byId[b.id] = b; });
+    var before = (B.store.imports || []).map(function (b) { return b.id; });
+    ids.forEach(function (id) { if (before.indexOf(id) < 0) before.push(id); });
+    if (before.join('|') === ids.join('|')) return;
+    var next = [];
+    ids.forEach(function (id) { if (byId[id]) next.push(byId[id]); });
+    (B.store.imports || []).forEach(function (b) { if (b && ids.indexOf(b.id) < 0) next.push(b); });
+    B.store.imports = next;
+    B.store.importOrder = { ids: next.map(function (b) { return b.id; }), updatedAt: Date.now() };
+    B.saveStore();
+    if (B.refreshViewAfterSync) B.refreshViewAfterSync();
+    else if (V.refresh) V.refresh();
+  }
+  function onImportDragDown(e) {
+    if (importDrag) return;
+    if (e.pointerType === 'mouse' && e.button !== 0) return;
+    var handle = e.target && e.target.closest ? e.target.closest('.v118-drag-handle') : null;
+    if (!handle) return;
+    var card = handle.closest(IMPORT_DRAG_SELECTOR);
+    if (!card || !card.parentNode) return;
+    var rect = card.getBoundingClientRect();
+    if (!rect.width || !rect.height) return;
+    importDrag = {
+      pointerId: e.pointerId, handle: handle, card: card, parent: card.parentNode, startX: e.clientX, startY: e.clientY,
+      rect: rect, active: false, oldStyle: card.getAttribute('style'), placeholder: null,
+      originalAnchor: card.nextSibling
+    };
+    try { if (handle.setPointerCapture) handle.setPointerCapture(e.pointerId); } catch (err) {}
+    document.addEventListener('pointermove', onImportDragMove, { capture: true, passive: false });
+    document.addEventListener('pointerup', onImportDragUp, true);
+    document.addEventListener('pointercancel', onImportDragCancel, true);
+  }
+  function onImportDragMove(e) {
+    var d = importDrag;
+    if (!d || e.pointerId !== d.pointerId) return;
+    var dx = e.clientX - d.startX, dy = e.clientY - d.startY;
+    if (!d.active) {
+      if (Math.sqrt(dx * dx + dy * dy) < 6) return;
+      d.active = true;
+      var r = d.rect;
+      var ph = document.createElement('div');
+      ph.className = 'v118-drag-placeholder';
+      ph.style.width = r.width + 'px';
+      ph.style.height = r.height + 'px';
+      ph.style.borderRadius = window.getComputedStyle(d.card).borderRadius;
+      d.placeholder = ph;
+      d.parent.insertBefore(ph, d.card);
+      document.body.classList.add('v118-drag-active');
+      d.card.classList.add('v118-dragging');
+      d.card.style.width = r.width + 'px';
+      d.card.style.height = r.height + 'px';
+      d.card.style.left = r.left + 'px';
+      d.card.style.top = r.top + 'px';
+    }
+    e.preventDefault();
+    var r0 = d.rect;
+    d.card.style.left = (r0.left + dx) + 'px';
+    d.card.style.top = (r0.top + dy) + 'px';
+    var sibs = importDragSiblings(d.parent, d.card);
+    var before = null;
+    for (var i = 0; i < sibs.length; i++) {
+      var r1 = sibs[i].getBoundingClientRect();
+      if (e.clientY < r1.top + r1.height * 0.5 || (e.clientY < r1.bottom && e.clientX < r1.left + r1.width * 0.5)) {
+        before = sibs[i];
+        break;
+      }
+    }
+    if (!before) {
+      var after = null;
+      for (var j = 0; j < d.parent.children.length; j++) {
+        var ch = d.parent.children[j];
+        if (ch !== d.card && ch !== d.placeholder && sibs.indexOf(ch) < 0) { after = ch; break; }
+      }
+      before = after;
+    }
+    if (before) {
+      if (before.previousElementSibling !== d.placeholder) d.parent.insertBefore(d.placeholder, before);
+    } else if (d.parent.lastElementChild !== d.placeholder) d.parent.appendChild(d.placeholder);
+  }
+  function onImportDragUp(e) {
+    var d = importDrag;
+    if (!d || e.pointerId !== d.pointerId) return;
+    finishImportDrag(true);
+  }
+  function onImportDragCancel(e) {
+    var d = importDrag;
+    if (!d || e.pointerId !== d.pointerId) return;
+    finishImportDrag(false);
+  }
+  document.addEventListener('pointerdown', onImportDragDown, true);
+  document.addEventListener('keydown', function (e) {
+    if (e.key !== 'Enter' && e.key !== ' ') return;
+    var el = e.target && e.target.closest ? e.target.closest('[data-v118-rename-bank-title]') : null;
+    if (!el) return;
+    e.preventDefault();
+    e.stopPropagation();
+    renameBank(el.getAttribute('data-v118-rename-bank-title'), true);
+  }, true);
+
   function enhanceBankCards() {
     $$('.import-card[data-import-id]').forEach(function (card) {
       var actions = card.querySelector('.bank-actions');
