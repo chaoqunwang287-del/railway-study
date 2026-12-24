@@ -89,7 +89,8 @@ html[data-theme="dark"] {
 
 html { scroll-behavior: smooth; }
 
-html, body { max-width: 100%; overflow-x: hidden; }
+/* clip keeps horizontal overflow contained without creating a scroll container; hidden here breaks sticky action bars */
+html, body { max-width: 100%; overflow-x: clip; }
 
 body {
   margin: 0;
@@ -3345,8 +3346,44 @@ html[data-theme="dark"] #favBtn.active { color: #fbc84a; border-color: rgba(245,
   #favBtn, #tagBtn, #noteBtn { flex: 1; }
 }
 
+/* ---------- 底部操作栏固定：让开始练习 / 保存 / 确定等操作始终够得着 ---------- */
+.setup-footer {
+  position: sticky;
+  bottom: 0;
+  z-index: 7;
+  background: var(--surface);
+  box-shadow: 0 -14px 22px -20px rgba(17, 31, 56, .38);
+}
+.modal:not(.builder-modal) > .modal-foot {
+  position: sticky;
+  bottom: -27px;
+  z-index: 8;
+  margin-bottom: -27px;
+  padding-bottom: 16px;
+  background: var(--surface);
+  box-shadow: 0 -14px 20px -18px rgba(17, 31, 56, .32);
+}
+html[data-theme="dark"] .setup-footer,
+html[data-theme="dark"] .modal:not(.builder-modal) > .modal-foot {
+  box-shadow: 0 -14px 22px -18px rgba(0, 0, 0, .75);
+}
+@media (max-width: 640px) {
+  .modal:not(.builder-modal) > .modal-foot {
+    bottom: -21px;
+    margin-bottom: -21px;
+    padding-bottom: 14px;
+  }
+  .setup-footer {
+    margin-left: -16px;
+    margin-right: -16px;
+    padding-left: 16px;
+    padding-right: 16px;
+    padding-bottom: max(8px, env(safe-area-inset-bottom, 0px));
+  }
+}
+
 </style>
-<link rel="stylesheet" href="v118.css?v=1.30.0">
+<link rel="stylesheet" href="v118.css?v=1.31.0">
 </head>
 <body data-view="home">
 
@@ -3425,7 +3462,7 @@ html[data-theme="dark"] #favBtn.active { color: #fbc84a; border-color: rgba(245,
   <section class="view view-home" id="view-home">
     <div class="hero">
       <div class="hero-main">
-<button type="button" class="hero-badge version-badge" id="versionBtn" title="查看版本更新日志"><span class="pulse-dot"></span> 2026 版 · 纯净分享版 <b id="appVersionLabel">v1.30.0</b><svg><use href="#i-chevron-down"></use></svg></button>
+<button type="button" class="hero-badge version-badge" id="versionBtn" title="查看版本更新日志"><span class="pulse-dot"></span> 2026 版 · 纯净分享版 <b id="appVersionLabel">v1.31.0</b><svg><use href="#i-chevron-down"></use></svg></button>
         <h1>铁路货运<em>学习站</em></h1>
         <p class="hero-sub">按等级、专题、题型练习，支持随机抽题和模拟考试；也可以导入自己的 Word / Excel / PDF 题库。</p>
         <div class="hero-btns">
@@ -7900,7 +7937,7 @@ window.QUIZ = {
     }
   }
 
-  function renderPractice() {
+  function renderPractice(opts) {
     var p = state.practice;
     var q = currentQuestion();
     var practiceView = $('#view-practice');
@@ -7962,7 +7999,7 @@ window.QUIZ = {
     }
     try {
       window.dispatchEvent(new CustomEvent('rail:question', {
-        detail: { q: q, chosen: p.answers[q.id] || null, source: 'practice', mode: p.mode }
+        detail: { q: q, chosen: p.answers[q.id] || null, source: 'practice', mode: p.mode, suppressAutoAi: !!(opts && opts.suppressAutoAi) }
       }));
     } catch (e) {}
   }
@@ -13399,8 +13436,18 @@ window.QUIZ = {
     applyQuestionScale();
   }
 
-  var APP_VERSION = 'v1.30.0';
+  var APP_VERSION = 'v1.31.0';
   var CHANGELOG = [
+    {
+      version: 'v1.31.0',
+      round: 34,
+      changes: [
+        '关闭“AI 自动核对/自动解析”后会记住这个选择：所有题（包括以前已经保存过 AI 解析的题）都不再自动展开解析；需要查看时仍可手动点 AI 核对，重新打开后恢复自动解析',
+        '从答题卡切换错题或其他题目时，只定位到题目本身，不再自动滚到解析或弹出已保存的 AI 解析，方便直接接着作答',
+        '导入题库练习设置底部的“取消 / 开始练习”、其他弹窗底部的保存/确定等操作，以及首页定制刷题的底部操作栏，现在固定在可见区域底部，长内容向下滚动时也不用再翻到底找按钮',
+        '修复底部固定操作栏的页面兼容性：调整横向溢出裁剪写法，避免影响粘性定位；新增自动解析开关、答题卡跳题、导入题库/设置/首页操作栏固定位置的回归测试，并按 v1.31.0 更新离线缓存和发布校验'
+      ]
+    },
     {
       version: 'v1.30.0',
       round: 33,
@@ -14306,7 +14353,8 @@ window.QUIZ = {
       if (!p) return;
       p.index = Number(b.dataset.i);
       closePalette();
-      renderPractice();
+      // Moving with the answer card should land on the question itself, never on its saved analysis.
+      renderPractice({ suppressAutoAi: true });
       saveLast();
       scrollToQuestion();
     });
@@ -18287,7 +18335,10 @@ window.QUIZ = {
       state.currentQ = d.q;
       state.currentChosen = d.chosen || null;
       refreshContext();
-      if (changed && d.source === 'practice' && d.mode !== 'exam') {
+      // Respect the saved "auto AI explain" choice. Saved analyses remain available
+      // through the manual AI button, but must not pull the learner into the panel
+      // while flipping through questions (especially from the answer card).
+      if (changed && d.source === 'practice' && d.mode !== 'exam' && !d.suppressAutoAi && state.settings.autoExplain !== false) {
         var saved = savedNoteFor(d.q);
         if (saved) {
           window.RailAI.open({ host: 'practice', qid: d.q.id, chosen: d.chosen, saved: true });
@@ -18430,7 +18481,7 @@ window.QUIZ = {
   if (document.readyState === 'complete') setTimeout(showBootRecovery, 500);
 })();
 </script>
-<script src="v118.js?v=1.30.0"></script>
-<script src="v118-ai.js?v=1.30.0"></script>
+<script src="v118.js?v=1.31.0"></script>
+<script src="v118-ai.js?v=1.31.0"></script>
 </body>
 </html>
