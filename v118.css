@@ -131,6 +131,11 @@
 .v118-install-guide b { color: var(--ink); font-size: 13px; }
 .v118-install-guide p { margin: 4px 0 0; color: var(--ink-2); font-size: 12px; line-height: 1.6; }
 .v118-rename-bank { white-space: nowrap; }
+.v118-bank-modal-head { display: flex; align-items: center; flex-wrap: wrap; gap: 4px; }
+.v118-bank-modal-name { overflow-wrap: anywhere; }
+.v118-bank-title-edit { width: 23px; height: 23px; padding: 0; border: 0; border-radius: 7px; display: inline-flex; align-items: center; justify-content: center; flex: 0 0 auto; color: var(--brand); background: transparent; cursor: pointer; }
+.v118-bank-title-edit:hover, .v118-bank-title-edit:focus-visible { background: var(--brand-soft); color: var(--brand); }
+.v118-bank-title-edit svg { width: 13px; height: 13px; }
 
 /* v1.19: short-answer self assessment */
 .options.essay-options { display: block; }
