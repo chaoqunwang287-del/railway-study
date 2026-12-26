@@ -3382,7 +3382,7 @@ html[data-theme="dark"] .modal:not(.builder-modal) > .modal-foot {
 }
 
 </style>
-<link rel="stylesheet" href="v118.css?v=1.32.1">
+<link rel="stylesheet" href="v118.css?v=1.32.2">
 </head>
 <body data-view="home">
 
@@ -3461,7 +3461,7 @@ html[data-theme="dark"] .modal:not(.builder-modal) > .modal-foot {
   <section class="view view-home" id="view-home">
     <div class="hero">
       <div class="hero-main">
-<button type="button" class="hero-badge version-badge" id="versionBtn" title="查看版本更新日志"><span class="pulse-dot"></span> 2026 版 · 纯净分享版 <b id="appVersionLabel">v1.32.1</b><svg><use href="#i-chevron-down"></use></svg></button>
+<button type="button" class="hero-badge version-badge" id="versionBtn" title="查看版本更新日志"><span class="pulse-dot"></span> 2026 版 · 纯净分享版 <b id="appVersionLabel">v1.32.2</b><svg><use href="#i-chevron-down"></use></svg></button>
         <h1>铁路货运<em>学习站</em></h1>
         <p class="hero-sub">按等级、专题、题型练习，支持随机抽题和模拟考试；也可以导入自己的 Word / Excel / PDF 题库。</p>
         <div class="hero-btns">
@@ -13435,8 +13435,18 @@ window.QUIZ = {
     applyQuestionScale();
   }
 
-  var APP_VERSION = 'v1.32.1';
+  var APP_VERSION = 'v1.32.2';
   var CHANGELOG = [
+    {
+      version: 'v1.32.2',
+      round: 37,
+      changes: [
+        '按你的要求恢复自动解析复用已保存结果：做题答错且开启自动解析后，如果这道题已有可用的旧 AI 解析，会直接展开那份旧解析，不再强制重新请求模型',
+        '只有这道题还没有可用解析（或旧解析未通过答案校验）时，答错才会自动生成；手动点“AI 核对”与“不会，直接看答案”的行为不变，点“不会”仍不会自动触发',
+        '取消上一版“自动触发必须重新生成新解析”的限制，其余改动继续保留：自动触发只限做题时实际答错，查看历史错题、切换到已有旧解析的题或点答题卡都不会自动弹出',
+        '只调整已有解析的复用逻辑，不改变题库答案、判分、错题记录或图表；同步更新版本号、离线缓存和自动解析回归测试'
+      ]
+    },
     {
       version: 'v1.32.1',
       round: 36,
@@ -17796,8 +17806,7 @@ window.QUIZ = {
       host: 'practice',
       qid: q.id,
       chosen: opts.chosen,
-      auto: 'wrong',
-      force: true
+      auto: 'wrong'
     });
   }
 
@@ -18502,7 +18511,7 @@ window.QUIZ = {
   if (document.readyState === 'complete') setTimeout(showBootRecovery, 500);
 })();
 </script>
-<script src="v118.js?v=1.32.1"></script>
-<script src="v118-ai.js?v=1.32.1"></script>
+<script src="v118.js?v=1.32.2"></script>
+<script src="v118-ai.js?v=1.32.2"></script>
 </body>
 </html>
