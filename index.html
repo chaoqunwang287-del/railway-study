@@ -1018,7 +1018,8 @@ html[data-theme="dark"] .stem-mark { background: rgba(255, 205, 70, .34); color:
 
 .q-bottom { display: flex; align-items: center; justify-content: space-between; gap: 14px; margin-top: auto; padding-top: 26px; border-top: 1px solid var(--line); }
 .q-bottom-left, .q-bottom-right { display: flex; align-items: center; gap: 9px; }
-.key-hint { margin-right: 4px; color: var(--muted); font-size: 10px; }
+.key-hint { margin-right: 4px; color: var(--muted); font-size: 10px; white-space: nowrap; }
+@media (max-width: 1500px) { .q-bottom .key-hint { display: none; } }
 #favBtn.active { color: var(--amber); border-color: color-mix(in srgb, var(--amber) 30%, var(--line)); background: var(--amber-soft); }
 #favBtn.active svg { fill: currentColor; }
 
@@ -1493,6 +1494,7 @@ html[data-theme="dark"] .stem-mark { background: rgba(255, 205, 70, .34); color:
 .multi-answer-grid input { width: 14px; height: 14px; accent-color: var(--brand); }
 .bank-edit-actions { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-top: 10px; padding-top: 9px; border-top: 1px dashed var(--line); }
 .bank-edit-actions span { color: var(--muted); font-size: 9px; }
+.bank-editor-single { max-height: none; overflow: visible; padding-right: 0; }
 @media (max-width: 720px) {
   .bank-editor-body { grid-template-columns: 1fr; }
   .bank-editor-list-wrap { max-height: 230px; }
@@ -1982,6 +1984,7 @@ html[data-theme="dark"] .stem-mark { background: rgba(255, 205, 70, .34); color:
   .q-bottom { flex-wrap: wrap; gap: 10px; padding-top: 18px; }
   .q-bottom-left, .q-bottom-right { width: 100%; }
   .q-bottom-left { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+  #editQuestionBtn:not(.hidden) ~ #favBtn { grid-column: 1 / -1; }
   .q-bottom-right { justify-content: flex-end; }
   .key-hint { display: none; }
   .q-bottom .btn { flex: 1; }
@@ -3382,7 +3385,7 @@ html[data-theme="dark"] .modal:not(.builder-modal) > .modal-foot {
 }
 
 </style>
-<link rel="stylesheet" href="v118.css?v=1.32.2">
+<link rel="stylesheet" href="v118.css?v=1.33.0">
 </head>
 <body data-view="home">
 
@@ -3461,7 +3464,7 @@ html[data-theme="dark"] .modal:not(.builder-modal) > .modal-foot {
   <section class="view view-home" id="view-home">
     <div class="hero">
       <div class="hero-main">
-<button type="button" class="hero-badge version-badge" id="versionBtn" title="查看版本更新日志"><span class="pulse-dot"></span> 2026 版 · 纯净分享版 <b id="appVersionLabel">v1.32.2</b><svg><use href="#i-chevron-down"></use></svg></button>
+<button type="button" class="hero-badge version-badge" id="versionBtn" title="查看版本更新日志"><span class="pulse-dot"></span> 2026 版 · 纯净分享版 <b id="appVersionLabel">v1.33.0</b><svg><use href="#i-chevron-down"></use></svg></button>
         <h1>铁路货运<em>学习站</em></h1>
         <p class="hero-sub">按等级、专题、题型练习，支持随机抽题和模拟考试；也可以导入自己的 Word / Excel / PDF 题库。</p>
         <div class="hero-btns">
@@ -3672,6 +3675,7 @@ html[data-theme="dark"] .modal:not(.builder-modal) > .modal-foot {
           <div class="q-bottom-left">
             <button type="button" class="btn btn-soft" id="prevBtn"><svg><use href="#i-arrow-left"></use></svg>上一题</button>
             <button type="button" class="btn btn-soft hidden" id="retryQuestionBtn" title="重新作答当前这道题">重练本题</button>
+            <button type="button" class="btn btn-soft hidden" id="editQuestionBtn" title="修改本题的题干、选项或答案"><svg><use href="#i-edit"></use></svg><span>编辑本题</span></button>
             <button type="button" class="btn btn-soft" id="tagBtn" aria-label="编辑题目标签"><svg><use href="#i-tag"></use></svg><span>标签</span></button>
             <button type="button" class="btn btn-soft" id="noteBtn" aria-label="编辑题目笔记"><svg><use href="#i-edit"></use></svg><span>笔记</span></button>
             <button type="button" class="btn btn-soft" id="favBtn" aria-label="收藏本题" aria-pressed="false"><span class="fav-star" aria-hidden="true">☆</span><span class="fav-label">收藏</span></button>
@@ -7972,6 +7976,8 @@ window.QUIZ = {
     $('#prevBtn').disabled = p.index === 0;
     var retryQuestionBtn = $('#retryQuestionBtn');
     if (retryQuestionBtn) retryQuestionBtn.classList.toggle('hidden', p.mode === 'exam' || !p.answers[q.id]);
+    var editQuestionBtn = $('#editQuestionBtn');
+    if (editQuestionBtn) editQuestionBtn.classList.toggle('hidden', !importedBankForQuestion(q) || p.mode === 'exam');
     var autoToggle = $('#autoNextToggle');
     if (autoToggle) autoToggle.checked = store.settings.autoNext !== false;
     var nextSpan = $('#nextBtn span');
@@ -11562,18 +11568,42 @@ window.QUIZ = {
     });
   }
 
-  function openImportedBankEditor(bankId) {
+  function importedBankForQuestion(q) {
+    if (!q) return null;
+    var imports = store.imports || [];
+    for (var i = 0; i < imports.length; i++) {
+      var list = imports[i].questions || [];
+      for (var j = 0; j < list.length; j++) {
+        if (list[j].id === q.id) return imports[i];
+      }
+    }
+    return null;
+  }
+
+  function openCurrentQuestionEditor() {
+    var p = state.practice;
+    if (!p || p.mode === 'exam') return;
+    var q = currentQuestion();
+    var bank = importedBankForQuestion(q);
+    if (!bank) { toast('仅支持修改自己导入题库中的题目', 'bad'); return; }
+    openImportedBankEditor(bank.id, q.id);
+  }
+
+  function openImportedBankEditor(bankId, singleQid) {
     var bank = (store.imports || []).find(function (b) { return b.id === bankId; });
     if (!bank) return;
     var questions = bank.questions || [];
     if (!questions.length) { toast('这个导入题库还没有题目'); return; }
-    var editor = { selected: questions[0].id, number: '', text: '', tag: 'all', limit: 80, optCount: 2 };
+    var singleQ = singleQid ? questions.find(function (q) { return q.id === singleQid; }) : null;
+    if (singleQid && !singleQ) { toast('这道题已不存在，请刷新题库后重试', 'bad'); return; }
+    var singleMode = !!singleQ;
+    var editor = { selected: singleQ ? singleQ.id : questions[0].id, number: '', text: '', tag: 'all', limit: 80, optCount: 2 };
     var tagCounts = {};
     questions.forEach(function (q) {
       getQTags(q.id).forEach(function (t) { tagCounts[t] = (tagCounts[t] || 0) + 1; });
     });
     var allTags = Object.keys(tagCounts).sort(function (a, b) { return tagCounts[b] - tagCounts[a]; });
-    var html =
+    var fullHtml =
       '<div class="modal-head"><div><h2>编辑题库</h2><p>' + esc(bank.name) + ' · 共 ' + questions.length + ' 题 · 修改后自动保存</p></div>' +
         '<button type="button" class="modal-close" data-close aria-label="关闭"><svg><use href="#i-x"></use></svg></button></div>' +
       '<div class="bank-editor-toolbar">' +
@@ -11589,7 +11619,11 @@ window.QUIZ = {
           '<button type="button" class="btn btn-soft btn-sm hidden" id="bankEditMore">显示更多</button></div>' +
         '<div class="bank-editor-form" id="bankEditForm"></div>' +
       '</div>';
-    openModal(html, { wide: true });
+    var singleHtml =
+      '<div class="modal-head"><div><h2>修改本题</h2><p>' + esc(bank.name) + ' · 第 ' + esc(singleQ ? singleQ.n : '') + ' 题 · 保存后立即生效并同步</p></div>' +
+        '<button type="button" class="modal-close" data-close aria-label="关闭"><svg><use href="#i-x"></use></svg></button></div>' +
+      '<div class="bank-editor-form bank-editor-single" id="bankEditForm"></div>';
+    openModal(singleMode ? singleHtml : fullHtml, { wide: true });
 
     function filteredQuestions() {
       var number = String(editor.number || '').replace(/\D/g, '');
@@ -11698,7 +11732,9 @@ window.QUIZ = {
         '</div>' +
         '<div class="bank-edit-field">' + (q.t === 4 ? '参考答案' : '正确答案') + '<div id="bankEditAnswerBox">' + answerControlHTML(q, q.t) + '</div></div>' +
         '<label class="bank-edit-field">解析<textarea id="bankEditExplanation" rows="4">' + esc(q.explanation || '') + '</textarea></label>' +
-        '<div class="bank-edit-actions"><span>题干或解析改动会清除对应的旧高亮</span><button type="button" class="btn btn-primary" id="bankEditSave">保存修改</button></div>';
+        '<div class="bank-edit-actions"><span>' + (singleMode
+          ? '改题型、选项或答案后，本题会重置为未作答；对应旧笔记、解析将失效。'
+          : '题干或解析改动会清除对应的旧高亮；答案或选项改动后，练习中的本题会重置为未作答。') + '</span><button type="button" class="btn btn-primary" id="bankEditSave">保存修改</button></div>';
 
       $('#bankEditAddOpt').addEventListener('click', function () {
         if (editor.optCount >= ANSWER_LETTERS.length) return;
@@ -11717,6 +11753,18 @@ window.QUIZ = {
         $('#bankEditAnswerBox').innerHTML = answerControlHTML(q, type);
       });
       $('#bankEditSave').addEventListener('click', function () {
+        var snapshot = function (x) {
+          return {
+            n: x.n,
+            t: x.t,
+            opts: (x.opts || []).slice(),
+            a: Array.isArray(x.a) ? x.a.slice() : x.a,
+            stem: String(x.stem || ''),
+            module: String(x.module || ''),
+            explanation: String(x.explanation || '')
+          };
+        };
+        var beforeEdit = snapshot(q);
         var type = Number($('#bankEditQType').value);
         var n = Math.max(1, parseInt($('#bankEditQNo').value, 10) || q.n);
         var stem = String($('#bankEditStem').value || '').replace(/\s+/g, ' ').trim();
@@ -11758,23 +11806,54 @@ window.QUIZ = {
           q.opts = [];
           q.a = $('#bankEditAnswer').value === '0' ? 0 : 1;
         }
-        var oldStem = q.stem, oldExplanation = q.explanation, oldModule = q.module;
         q.n = n;
         q.stem = stem;
         q.module = module;
         q.explanation = explanation;
-        if (oldStem !== stem && store.notes) delete store.notes[q.id];
-        if (oldExplanation !== explanation && store.expNotes) delete store.expNotes[q.id];
+        var afterEdit = snapshot(q);
+        var same = function (x, y) { return JSON.stringify(x) === JSON.stringify(y); };
+        var stemChanged = beforeEdit.stem !== afterEdit.stem;
+        var explanationChanged = beforeEdit.explanation !== afterEdit.explanation;
+        var moduleChanged = beforeEdit.module.trim() !== afterEdit.module.trim();
+        var answerChanged = beforeEdit.t !== afterEdit.t || !same(beforeEdit.opts, afterEdit.opts) || !same(beforeEdit.a, afterEdit.a);
+        var aiContentChanged = stemChanged || explanationChanged || answerChanged;
+        var anyChanged = aiContentChanged || beforeEdit.n !== afterEdit.n || moduleChanged;
+        if (singleMode && !anyChanged) { closeModal(); toast('未修改题目'); return; }
+        if (stemChanged && store.notes) delete store.notes[q.id];
+        if (explanationChanged && store.expNotes) delete store.expNotes[q.id];
+        if (aiContentChanged) {
+          if (store.aiNotes) delete store.aiNotes[q.id];
+        }
+        var p = state.practice;
+        var isCurrent = !!(state.view === 'practice' && p && !p.finished && currentQuestion() === q);
+        var wasInProgress = !!(p && (p.answers[q.id] || (p.draft && p.draft[q.id]) || (p.essayPending && p.essayPending[q.id]) || (p.essayOk && Object.prototype.hasOwnProperty.call(p.essayOk, q.id))));
+        if (stemChanged && p && p.notes) delete p.notes[q.id];
+        if (isCurrent && answerChanged) {
+          if (state.autoNextTimer) { clearTimeout(state.autoNextTimer); state.autoNextTimer = null; }
+          delete p.answers[q.id];
+          if (p.draft) delete p.draft[q.id];
+          if (p.essayOk) delete p.essayOk[q.id];
+          if (p.essayPending) delete p.essayPending[q.id];
+          if (p.notes) delete p.notes[q.id];
+        }
+        if (aiContentChanged && window.RailAI && typeof window.RailAI.invalidateQuestion === 'function') window.RailAI.invalidateQuestion(q.id);
         var editedAt = Date.now();
         q.updatedAt = editedAt;
-        if (String(oldModule || '').trim() !== module) q.moduleUpdatedAt = editedAt;
+        if (moduleChanged) q.moduleUpdatedAt = editedAt;
         bank.updatedAt = editedAt;
         saveStore();
+        if (singleMode) {
+          if (isCurrent) { renderPractice(); saveLast(); }
+          closeModal();
+          toast(isCurrent && answerChanged && wasInProgress ? '题目已修改，本题已重置，请按新题作答' : '题目已修改并保存');
+          return;
+        }
         renderList();
         toast('题目已保存');
       });
     }
 
+    if (singleMode) { renderForm(); return; }
     $('#bankEditNo').addEventListener('input', function () { editor.number = this.value; editor.limit = 80; renderList(); });
     $('#bankEditText').addEventListener('input', function () { editor.text = this.value; editor.limit = 80; renderList(); });
     $('#bankEditTag').addEventListener('change', function () { editor.tag = this.value; editor.limit = 80; renderList(); });
@@ -13435,8 +13514,18 @@ window.QUIZ = {
     applyQuestionScale();
   }
 
-  var APP_VERSION = 'v1.32.2';
+  var APP_VERSION = 'v1.33.0';
   var CHANGELOG = [
+    {
+      version: 'v1.33.0',
+      round: 38,
+      changes: [
+        '导入题库的做题页新增「编辑本题」按钮：可以直接修改当前题的题干、题型、选项、正确答案、解析和知识点，不必退出练习或打开整库编辑器',
+        '保存前会校验题干、选项数量和答案是否有效；改题型或修改选项、答案后，本题自动重置为未作答并停止旧的自动下一题计时，避免继续沿用修改前的判分',
+        '编辑会清除受影响题目的旧笔记高亮和旧 AI 解析缓存，保留其他题和本轮其他作答；修改记录同步到电脑、手机等设备，旧缓存打开时会自动补齐按钮',
+        '考试模式仍不能修改题目；顺序练习、随机练习、错题复习和知识点专项中均可使用，练习判分使用更新后的题干、选项与答案'
+      ]
+    },
     {
       version: 'v1.32.2',
       round: 37,
@@ -14250,6 +14339,7 @@ window.QUIZ = {
       scrollToQuestion();
     });
     $('#retryQuestionBtn').addEventListener('click', redoCurrentQuestion);
+    $('#editQuestionBtn').addEventListener('click', openCurrentQuestionEditor);
     $('#nextBtn').addEventListener('click', function () {
       var p = state.practice;
       if (!p) return;
@@ -17115,6 +17205,8 @@ window.QUIZ = {
       q ? q.stem : '',
       q ? q.a : '',
       q ? (q.explanation || '') : '',
+      q ? q.t : '',
+      q ? JSON.stringify(q.opts || []) : '',
       mode,
       state.settings.model,
       state.settings.strict ? 'strict' : 'normal',
@@ -18190,6 +18282,32 @@ window.QUIZ = {
     return result;
   }
 
+  function invalidateQuestion(qid) {
+    var task = state.activeRun;
+    if (task && task.qid === qid && !task.finished) {
+      task.cancelled = true;
+      var ctrl = task.controller || state.controller;
+      if (ctrl) {
+        try { ctrl.abort(); } catch (e) {}
+      }
+      if (task.card) {
+        task.card.content.innerHTML = '<div class="ai-stopped">' + iconSvg('i-flag') + '<b>题目已修改</b><span>旧题目的解析已停止，请按新题重新核对。</span></div>';
+        task.card.foot.classList.add('hidden');
+        task.card.cacheTag.classList.add('hidden');
+      }
+      finishRunTask(task);
+    }
+    if (state.currentQ && state.currentQ.id === qid) {
+      state.currentChosen = (window.RailApp && typeof window.RailApp.getCurrentChosen === 'function')
+        ? window.RailApp.getCurrentChosen() : null;
+      resetConversation();
+      state.searchInfo = null;
+      state.currentSources = [];
+      refreshContext();
+      if (isOpen()) renderWelcome();
+    }
+  }
+
   /* ---------------- 公共 API ---------------- */
   window.RailAI = {
     open: function (opts) {
@@ -18244,7 +18362,8 @@ window.QUIZ = {
     applySyncData: applySyncData,
     classifyModules: classifyModules,
     complete: aiChatOnce,
-    isConfigured: aiConfiguredForClassify
+    isConfigured: aiConfiguredForClassify,
+    invalidateQuestion: invalidateQuestion
   };
   if (window.RailApp) window.RailApp.extractRuleFile = extractRuleFile;
 
@@ -18511,7 +18630,7 @@ window.QUIZ = {
   if (document.readyState === 'complete') setTimeout(showBootRecovery, 500);
 })();
 </script>
-<script src="v118.js?v=1.32.2"></script>
-<script src="v118-ai.js?v=1.32.2"></script>
+<script src="v118.js?v=1.33.0"></script>
+<script src="v118-ai.js?v=1.33.0"></script>
 </body>
 </html>
