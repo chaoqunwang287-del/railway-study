@@ -1263,8 +1263,6 @@ html[data-theme="dark"] .stem-mark { background: rgba(255, 205, 70, .34); color:
   background: currentColor;
 }
 
-#tagBtn.active { color: var(--brand); border-color: color-mix(in srgb, var(--brand) 30%, var(--line)); background: var(--brand-soft); }
-#tagBtn .tag-count { min-width: 15px; height: 15px; display: inline-grid; place-items: center; padding: 0 4px; border-radius: 99px; color: #fff; background: var(--brand); font-size: 8.5px; }
 
 .bank-tabs-row { display: flex; align-items: center; justify-content: space-between; gap: 16px; margin-bottom: 16px; }
 .bank-tabs { width: auto; }
@@ -1985,13 +1983,15 @@ html[data-theme="dark"] .stem-mark { background: rgba(255, 205, 70, .34); color:
   .judge-btn { padding: 20px 10px; }
   .q-bottom { flex-wrap: wrap; gap: 10px; padding-top: 18px; }
   .q-bottom-left { width: 100%; order: 1; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
-  #editQuestionBtn:not(.hidden) ~ #favBtn { grid-column: 1 / -1; }
+  /* 收藏占满单独一行，只用于操作按钮总数为奇数的状态，避免留下半行空白。 */
+  #retryQuestionBtn:not(.hidden) + #editQuestionBtn:not(.hidden) ~ #favBtn,
+  #retryQuestionBtn.hidden + #editQuestionBtn.hidden ~ #favBtn { grid-column: 1 / -1; }
   .q-bottom-options { flex: 1 1 auto; width: auto; order: 2; justify-content: flex-start; gap: 6px 12px; }
   .q-bottom-right { flex: 0 0 auto; width: auto; order: 3; justify-content: flex-end; margin-left: 0; }
   .key-hint { display: none; }
   .q-bottom .btn { flex: 1; }
   .q-bottom-left .btn { width: 100%; }
-  #favBtn, #tagBtn, #noteBtn { flex: 0 0 auto; }
+  #favBtn, #noteBtn { flex: 0 0 auto; }
   .palette { grid-template-columns: repeat(5, 1fr); }
 
   .result-card { padding: 24px 18px; }
@@ -3347,7 +3347,7 @@ html[data-theme="dark"] #favBtn.active { color: #fbc84a; border-color: rgba(245,
   .folder-name { max-width: 45%; }
   .folder-head { flex-wrap: wrap; }
   .folder-actions { margin-left: 32px; }
-  #favBtn, #tagBtn, #noteBtn { flex: 1; }
+  #favBtn, #noteBtn { flex: 1; }
 }
 
 /* ---------- 底部操作栏固定：让开始练习 / 保存 / 确定等操作始终够得着 ---------- */
@@ -3387,7 +3387,7 @@ html[data-theme="dark"] .modal:not(.builder-modal) > .modal-foot {
 }
 
 </style>
-<link rel="stylesheet" href="v118.css?v=1.33.1">
+<link rel="stylesheet" href="v118.css?v=1.33.2">
 </head>
 <body data-view="home">
 
@@ -3466,7 +3466,7 @@ html[data-theme="dark"] .modal:not(.builder-modal) > .modal-foot {
   <section class="view view-home" id="view-home">
     <div class="hero">
       <div class="hero-main">
-<button type="button" class="hero-badge version-badge" id="versionBtn" title="查看版本更新日志"><span class="pulse-dot"></span> 2026 版 · 纯净分享版 <b id="appVersionLabel">v1.33.1</b><svg><use href="#i-chevron-down"></use></svg></button>
+<button type="button" class="hero-badge version-badge" id="versionBtn" title="查看版本更新日志"><span class="pulse-dot"></span> 2026 版 · 纯净分享版 <b id="appVersionLabel">v1.33.2</b><svg><use href="#i-chevron-down"></use></svg></button>
         <h1>铁路货运<em>学习站</em></h1>
         <p class="hero-sub">按等级、专题、题型练习，支持随机抽题和模拟考试；也可以导入自己的 Word / Excel / PDF 题库。</p>
         <div class="hero-btns">
@@ -3678,7 +3678,6 @@ html[data-theme="dark"] .modal:not(.builder-modal) > .modal-foot {
             <button type="button" class="btn btn-soft" id="prevBtn"><svg><use href="#i-arrow-left"></use></svg>上一题</button>
             <button type="button" class="btn btn-soft hidden" id="retryQuestionBtn" title="重新作答当前这道题">重练本题</button>
             <button type="button" class="btn btn-soft hidden" id="editQuestionBtn" title="修改本题的题干、选项或答案"><svg><use href="#i-edit"></use></svg><span>编辑本题</span></button>
-            <button type="button" class="btn btn-soft" id="tagBtn" aria-label="编辑题目标签"><svg><use href="#i-tag"></use></svg><span>标签</span></button>
             <button type="button" class="btn btn-soft" id="noteBtn" aria-label="编辑题目笔记"><svg><use href="#i-edit"></use></svg><span>笔记</span></button>
             <button type="button" class="btn btn-soft" id="favBtn" aria-label="收藏本题" aria-pressed="false"><span class="fav-star" aria-hidden="true">☆</span><span class="fav-label">收藏</span></button>
           </div>
@@ -6837,7 +6836,6 @@ window.QUIZ = {
     if (getQTags(q.id).indexOf(name) === -1) {
       toggleQTag(q.id, name);
       renderQuestionTags(q);
-      renderTagButton(q);
       toast('已添加标签「' + name + '」');
     } else {
       toast('这道题已经有「' + name + '」标签了');
@@ -6847,21 +6845,11 @@ window.QUIZ = {
     input.focus();
   }
 
-  function renderTagButton(q) {
-    var btn = $('#tagBtn');
-    if (!btn || !q) return;
-    var count = getQTags(q.id).length;
-    btn.classList.toggle('active', count > 0);
-    var span = btn.querySelector('span');
-    if (span) span.textContent = count ? '标签 ' + count : '标签';
-  }
-
   function refreshTagsOnScreen() {
     if (state.view === 'practice') {
       var q = currentQuestion();
       if (q) {
         renderQuestionTags(q);
-        renderTagButton(q);
       }
     }
   }
@@ -7963,7 +7951,6 @@ window.QUIZ = {
     $('#qStem').innerHTML = highlightTextHTML(q, getDraftRanges(q.id));
     $('#practiceProgress').style.width = ((p.index + 1) / p.ids.length * 100) + '%';
     renderQuestionTags(q);
-    renderTagButton(q);
     renderFavButton(q);
     renderPracticeWrongFolder();
 
@@ -13518,8 +13505,18 @@ window.QUIZ = {
     applyQuestionScale();
   }
 
-  var APP_VERSION = 'v1.33.1';
+  var APP_VERSION = 'v1.33.2';
   var CHANGELOG = [
+    {
+      version: 'v1.33.2',
+      round: 40,
+      changes: [
+        '做题页删除底部重复的「标签」按钮，只保留题干上方的标签展示与「添加标签」入口，避免同一页面出现两个标签操作',
+        '精简底部操作区：上一题、编辑本题、笔记、收藏等常用操作仍留在题卡内，手机端按钮继续按可用宽度整齐排列',
+        '标签内容、笔记、收藏、答题记录、编辑本题及多端同步的数据逻辑均不变；已有标签照常显示，仍可从题干上方添加标签',
+        '同步更新版本号与离线缓存，刷新页面或重新打开已安装到桌面、手机的主页即可看到新的底部布局'
+      ]
+    },
     {
       version: 'v1.33.1',
       round: 39,
@@ -14380,9 +14377,6 @@ window.QUIZ = {
       saveStore();
       toast(store.settings.autoNext ? '已开启：答对后自动下一题' : '已关闭自动下一题');
     });
-    $('#tagBtn').addEventListener('click', function () {
-      openQuickTagEditor();
-    });
     $('#qTagAdd').addEventListener('click', function () {
       var editor = $('#qTagEditor');
       if (editor && !editor.classList.contains('hidden')) closeQuickTagEditor();
@@ -14407,7 +14401,6 @@ window.QUIZ = {
       if (pick) {
         toggleQTag(q.id, pick.dataset.quickTag);
         renderQuestionTags(q);
-        renderTagButton(q);
         var quickInput = $('#qTagInput');
         if (quickInput) quickInput.value = '';
         renderQuickTagSuggestions();
@@ -14443,7 +14436,6 @@ window.QUIZ = {
       if (!chip || !q) return;
       toggleQTag(q.id, chip.dataset.quickTag);
       renderQuestionTags(q);
-      renderTagButton(q);
     });
     $('#qTagDefaultToggle').addEventListener('click', function () {
       state.quickDefaultExpanded = !state.quickDefaultExpanded;
@@ -18644,7 +18636,7 @@ window.QUIZ = {
   if (document.readyState === 'complete') setTimeout(showBootRecovery, 500);
 })();
 </script>
-<script src="v118.js?v=1.33.1"></script>
-<script src="v118-ai.js?v=1.33.1"></script>
+<script src="v118.js?v=1.33.2"></script>
+<script src="v118-ai.js?v=1.33.2"></script>
 </body>
 </html>
