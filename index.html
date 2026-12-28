@@ -1564,10 +1564,106 @@ html[data-theme="dark"] .stem-mark { background: rgba(255, 205, 70, .34); color:
 .week-chart { height: 190px; display: flex; align-items: flex-end; justify-content: space-between; gap: 8px; padding-top: 26px; }
 .week-day { flex: 1; height: 100%; display: flex; flex-direction: column; align-items: center; justify-content: flex-end; gap: 6px; }
 .week-bar-wrap { width: 100%; max-width: 34px; height: 132px; display: flex; align-items: flex-end; border-radius: 7px 7px 3px 3px; background: var(--surface-2); overflow: hidden; }
-.week-bar { width: 100%; height: 0; border-radius: 7px 7px 3px 3px; background: linear-gradient(180deg, var(--brand-2), var(--brand)); transition: height .4s ease; }
-.week-day.today .week-bar { background: linear-gradient(180deg, #ffc266, var(--accent)); }
+.week-bar { display: block; width: 100%; background: linear-gradient(180deg, var(--brand-2), var(--brand)); }
+.week-bar-stack { width: 100%; min-height: 2px; display: flex; flex-direction: column-reverse; overflow: hidden; border-radius: 7px 7px 3px 3px; animation: weekRise .45s ease both; }
+.week-seg { display: block; width: 100%; min-height: 2px; }
+.week-seg.ok { background: linear-gradient(180deg, #35b98c, var(--green)); }
+.week-seg.bad { background: linear-gradient(180deg, #ff8b7f, var(--red)); }
+@keyframes weekRise { from { transform: scaleY(.35); opacity: .45; } to { transform: none; opacity: 1; } }
 .week-count { color: var(--ink-2); font-size: 9.5px; font-weight: 700; font-variant-numeric: tabular-nums; }
 .week-label { color: var(--muted); font-size: 9px; }
+
+/* ---------- v1.35 学习数据分析 ---------- */
+.study-metrics-note { display: flex; align-items: flex-start; gap: 7px; margin: -5px 2px 16px; color: var(--muted); font-size: 10px; line-height: 1.65; }
+.study-metrics-note::before { content: ""; flex: none; width: 5px; height: 5px; margin-top: 5px; border-radius: 50%; background: var(--brand-2); }
+.study-insight-panel { position: relative; overflow: hidden; margin-bottom: 18px; padding: 22px 24px; border-color: color-mix(in srgb, var(--brand) 16%, var(--line)); background: linear-gradient(120deg, var(--surface) 30%, color-mix(in srgb, var(--brand-soft) 66%, var(--surface))); }
+.study-insight-panel::after { content: ""; position: absolute; right: -55px; top: -74px; width: 210px; height: 210px; border-radius: 50%; border: 28px solid color-mix(in srgb, var(--brand-2) 6%, transparent); pointer-events: none; }
+.study-insight-panel .panel-head { position: relative; z-index: 1; align-items: flex-end; margin-bottom: 15px; }
+.study-kicker { margin-bottom: 4px !important; color: var(--brand) !important; font-size: 8.5px !important; font-weight: 800; letter-spacing: .15em; }
+.study-data-badge { display: inline-flex; align-items: center; gap: 6px; padding: 5px 10px; border: 1px solid color-mix(in srgb, var(--green) 25%, var(--line)); border-radius: 99px; color: var(--green); background: color-mix(in srgb, var(--green-soft) 70%, var(--surface)); font-size: 9.5px; font-weight: 700; white-space: nowrap; }
+.study-data-badge i { width: 5px; height: 5px; border-radius: 50%; background: currentColor; }
+.study-insights { position: relative; z-index: 1; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 11px; }
+.study-insight { display: flex; flex-direction: column; min-height: 154px; padding: 15px 16px; border: 1px solid color-mix(in srgb, var(--line) 84%, transparent); border-radius: 13px; background: color-mix(in srgb, var(--surface) 88%, transparent); box-shadow: var(--shadow-sm); }
+.study-insight-top { display: flex; align-items: center; gap: 8px; margin-bottom: 8px; }
+.study-insight-icon { display: grid; place-items: center; flex: none; width: 27px; height: 27px; border-radius: 8px; color: var(--brand); background: var(--brand-soft); }
+.study-insight-icon svg { width: 15px; height: 15px; }
+.study-insight-icon.review { color: var(--amber); background: var(--amber-soft); }
+.study-insight-icon.weak { color: var(--red); background: var(--red-soft); }
+.study-insight-icon.rhythm { color: var(--green); background: var(--green-soft); }
+.study-insight-label { color: var(--muted); font-size: 9px; font-weight: 800; letter-spacing: .08em; }
+.study-insight h3 { margin-bottom: 4px; color: var(--ink); font-size: 13.5px; line-height: 1.45; }
+.study-insight p { flex: 1; color: var(--muted); font-size: 10.5px; line-height: 1.75; }
+.study-insight-action { display: inline-flex; align-items: center; align-self: flex-start; gap: 4px; margin-top: 10px; padding: 0; color: var(--brand); font-size: 10.5px; font-weight: 700; }
+.study-insight-action:hover { text-decoration: underline; }
+.study-insight-action svg { width: 12px; height: 12px; }
+.study-chart-panel { min-width: 0; }
+.study-chart-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; margin-bottom: 15px; }
+.study-chart-head h2 { font-size: 16px; }
+.study-chart-head p { margin-top: 4px; color: var(--muted); font-size: 10.5px; line-height: 1.55; }
+.study-chart-legend { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 7px 12px; color: var(--muted); font-size: 9.5px; white-space: nowrap; }
+.study-chart-legend span { display: inline-flex; align-items: center; gap: 5px; }
+.study-chart-legend i { width: 7px; height: 7px; border-radius: 2px; }
+.study-chart-legend i.ok { background: var(--green); }
+.study-chart-legend i.bad { background: var(--red); }
+.study-chart-legend i.unseen { background: var(--line-strong); }
+.study-analytics-row { display: grid; grid-template-columns: minmax(0, .88fr) minmax(0, 1.12fr); gap: 18px; margin-bottom: 18px; }
+.study-analytics-row > .panel { padding: 22px 24px; }
+.study-trend-panel { margin-bottom: 18px; padding: 22px 24px; }
+.study-modules-panel { margin-bottom: 18px; padding: 22px 24px; }
+.study-chart-caption { margin-top: 13px; padding-top: 11px; border-top: 1px dashed var(--line); color: var(--muted); font-size: 10px; line-height: 1.65; }
+.study-chart-caption b { color: var(--ink-2); font-weight: 700; }
+.study-mix { display: flex; align-items: center; justify-content: center; gap: clamp(16px, 3vw, 34px); min-height: 196px; }
+.study-donut { position: relative; display: grid; place-items: center; flex: none; width: 158px; height: 158px; border-radius: 50%; background: var(--surface-3); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--line) 60%, transparent); }
+.study-donut::before { content: ""; position: absolute; inset: 22px; border-radius: 50%; background: var(--surface); box-shadow: 0 2px 10px rgba(18, 28, 48, .06); }
+.study-donut-center { position: relative; z-index: 1; text-align: center; }
+.study-donut-center strong { display: block; color: var(--ink); font-size: 27px; line-height: 1.1; letter-spacing: -.04em; font-variant-numeric: tabular-nums; }
+.study-donut-center small { display: block; margin-top: 5px; color: var(--muted); font-size: 9px; }
+.study-legend { display: grid; flex: 1; gap: 4px; min-width: 124px; max-width: 230px; }
+.study-legend-item { display: grid; grid-template-columns: 8px minmax(0, 1fr) auto; align-items: center; gap: 7px; padding: 7px 0; border-bottom: 1px solid var(--line); }
+.study-legend-item:last-child { border-bottom: 0; }
+.study-legend-item i { width: 7px; height: 7px; border-radius: 50%; }
+.study-legend-item i.ok { background: var(--green); }
+.study-legend-item i.bad { background: var(--red); }
+.study-legend-item i.unseen { background: var(--line-strong); }
+.study-legend-copy { min-width: 0; }
+.study-legend-copy span { display: block; color: var(--ink-2); font-size: 10.5px; }
+.study-legend-copy small { display: block; margin-top: 2px; color: var(--muted); font-size: 8.5px; }
+.study-legend-item strong { color: var(--ink); font-size: 11px; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.study-trend { position: relative; min-height: 215px; }
+.study-trend-svg { display: block; width: 100%; max-width: 900px; height: auto; margin: 0 auto; overflow: visible; }
+.study-trend-svg text { fill: var(--muted); font-family: inherit; font-size: 12px; font-variant-numeric: tabular-nums; }
+.study-trend-svg .trend-grid { stroke: var(--line); stroke-width: 1; vector-effect: non-scaling-stroke; }
+.study-trend-svg .trend-grid.major { stroke-dasharray: 3 5; }
+.study-trend-svg .trend-line { fill: none; stroke: var(--brand-2); stroke-width: 2.6; stroke-linecap: round; stroke-linejoin: round; vector-effect: non-scaling-stroke; }
+.study-trend-svg .trend-dot { stroke: var(--surface); stroke-width: 2; vector-effect: non-scaling-stroke; }
+.study-trend-svg .trend-dot.good { fill: var(--green); }
+.study-trend-svg .trend-dot.mid { fill: var(--amber); }
+.study-trend-svg .trend-dot.low { fill: var(--red); }
+.study-trend-svg .trend-dot.none { fill: var(--line-strong); }
+.study-trend-svg .trend-today { fill: var(--brand); font-weight: 800; }
+.study-empty { display: flex; align-items: center; justify-content: center; min-height: 180px; padding: 20px; color: var(--muted); font-size: 11px; line-height: 1.7; text-align: center; }
+.study-week-summary { display: flex; flex-wrap: wrap; gap: 5px 14px; margin-top: 7px; color: var(--muted); font-size: 10px; }
+.study-week-summary b { color: var(--ink-2); }
+.study-week .week-label { font-size: 9px; white-space: nowrap; }
+.study-week .week-count { font-size: 10px; }
+.study-modules { display: grid; gap: 2px; max-height: 455px; overflow-y: auto; padding-right: 3px; scrollbar-width: thin; }
+.study-module-row { padding: 11px 2px 12px; border-bottom: 1px solid var(--line); }
+.study-module-row:last-child { border-bottom: 0; }
+.study-module-top { display: flex; align-items: center; gap: 7px; margin-bottom: 8px; }
+.study-module-name { flex: 1; min-width: 0; overflow: hidden; color: var(--ink-2); font-size: 12px; font-weight: 700; text-overflow: ellipsis; white-space: nowrap; }
+.study-sample-tag { flex: none; padding: 2px 6px; border-radius: 99px; color: var(--amber); background: var(--amber-soft); font-size: 8.5px; font-weight: 600; white-space: nowrap; }
+.study-module-rate { flex: none; width: 42px; font-size: 13px; font-weight: 800; text-align: right; font-variant-numeric: tabular-nums; }
+.study-module-rate.good { color: var(--green); }
+.study-module-rate.mid { color: var(--amber); }
+.study-module-rate.low { color: var(--red); }
+.study-module-track { height: 7px; overflow: hidden; border-radius: 99px; background: var(--surface-3); }
+.study-module-track i { display: block; height: 100%; min-width: 3px; border-radius: inherit; background: var(--red); }
+.study-module-track i.mid { background: var(--amber); }
+.study-module-track i.good { background: var(--green); }
+.study-module-meta { display: flex; flex-wrap: wrap; gap: 3px 13px; margin-top: 6px; color: var(--muted); font-size: 9.5px; }
+.study-module-meta .has-wrong { color: var(--red); }
+.study-module-meta .has-due { color: var(--amber); }
+.study-module-foot { margin-top: 11px; padding-top: 10px; border-top: 1px dashed var(--line); color: var(--muted); font-size: 9.5px; line-height: 1.65; }
 
 .category-panel { padding: 24px 26px; margin-bottom: 18px; }
 .category-stats { display: grid; gap: 2px; }
@@ -2074,6 +2170,44 @@ html[data-theme="dark"] .stem-mark { background: rgba(255, 205, 70, .34); color:
   .main-nav { margin-left: auto; }
   .icon-btn { width: 32px; height: 32px; }
   .top-actions { gap: 2px; }
+}
+
+@media (max-width: 960px) {
+  .study-insights { grid-template-columns: 1fr; }
+  .study-insight { min-height: 0; }
+  .study-insight p { flex: none; }
+  .study-analytics-row { grid-template-columns: minmax(0, 1fr); }
+}
+
+@media (max-width: 720px) {
+  .study-metrics-note { margin-bottom: 13px; }
+  .study-insight-panel { padding: 18px 16px; }
+  .study-insight-panel .panel-head { flex-direction: column; align-items: flex-start; gap: 8px; }
+  .study-insight { padding: 14px; }
+  .study-analytics-row > .panel, .study-trend-panel, .study-modules-panel { padding: 18px 16px; }
+  .study-chart-head { flex-wrap: wrap; gap: 7px 12px; }
+  .study-chart-legend { justify-content: flex-start; }
+  .study-mix { min-height: 0; justify-content: flex-start; gap: 16px; padding: 8px 0 2px; }
+  .study-donut { width: 136px; height: 136px; }
+  .study-donut::before { inset: 19px; }
+  .study-donut-center strong { font-size: 24px; }
+  .study-legend { gap: 1px; min-width: 0; }
+  .study-legend-item { padding: 6px 0; gap: 5px; }
+  .study-trend { min-height: 0; }
+  .study-trend-svg text { font-size: 16px; }
+  .study-modules { max-height: 400px; padding-right: 1px; }
+}
+
+@media (max-width: 520px) {
+  .study-trend-svg text { font-size: 20px; }
+}
+
+@media (max-width: 420px) {
+  .study-mix { gap: 12px; }
+  .study-donut { width: 130px; height: 130px; }
+  .study-donut::before { inset: 18px; }
+  .study-legend-item strong { font-size: 10px; }
+  .study-legend-copy span { font-size: 10px; }
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -3388,7 +3522,7 @@ html[data-theme="dark"] .modal:not(.builder-modal) > .modal-foot {
 }
 
 </style>
-<link rel="stylesheet" href="v118.css?v=1.33.4">
+<link rel="stylesheet" href="v118.css?v=1.35.0">
 </head>
 <body data-view="home">
 
@@ -3467,7 +3601,7 @@ html[data-theme="dark"] .modal:not(.builder-modal) > .modal-foot {
   <section class="view view-home" id="view-home">
     <div class="hero">
       <div class="hero-main">
-<button type="button" class="hero-badge version-badge" id="versionBtn" title="查看版本更新日志"><span class="pulse-dot"></span> 2026 版 · 纯净分享版 <b id="appVersionLabel">v1.33.4</b><svg><use href="#i-chevron-down"></use></svg></button>
+<button type="button" class="hero-badge version-badge" id="versionBtn" title="查看版本更新日志"><span class="pulse-dot"></span> 2026 版 · 纯净分享版 <b id="appVersionLabel">v1.35.0</b><svg><use href="#i-chevron-down"></use></svg></button>
         <h1>铁路货运<em>学习站</em></h1>
         <p class="hero-sub">按等级、专题、题型练习，支持随机抽题和模拟考试；也可以导入自己的 Word / Excel / PDF 题库。</p>
         <div class="hero-btns">
@@ -3852,9 +3986,9 @@ html[data-theme="dark"] .modal:not(.builder-modal) > .modal-foot {
   <section class="view view-stats" id="view-stats">
     <div class="page-head">
       <div>
-        <p class="eyebrow">PROGRESS</p>
+        <p class="eyebrow">LEARNING INSIGHTS</p>
         <h1>学习统计</h1>
-        <p>用数据看清进度，把时间花在最该补的地方。</p>
+        <p>从覆盖、正确率和复习节奏，看清下一步最值得学什么。</p>
       </div>
       <div class="page-actions">
         <button type="button" class="btn btn-soft" data-nav="history"><svg><use href="#i-clock"></use></svg>练习记录</button>
@@ -3862,16 +3996,59 @@ html[data-theme="dark"] .modal:not(.builder-modal) > .modal-foot {
       </div>
     </div>
     <div class="stat-cards" id="statCards"></div>
-    <div class="stats-grid">
-      <section class="panel">
-        <div class="panel-head small"><h2>分级进度</h2><span class="panel-note">已答题数 / 总题数</span></div>
-        <div id="partProgress"></div>
+    <div class="study-metrics-note" id="studyMetricsNote">已练题目按当前题库中最近有作答记录的题目去重；累计正确率按每次作答加权，重练和复习都会计入。</div>
+
+    <section class="panel study-insight-panel" id="studyInsightPanel">
+      <div class="panel-head">
+        <div><p class="study-kicker">NEXT BEST STEP</p><h2>下一步，学什么更有效？</h2><p>结合到期复习、知识点正确率和近期节奏，给出今天的学习建议。</p></div>
+        <span class="study-data-badge"><i></i>基于你的学习记录</span>
+      </div>
+      <div class="study-insights" id="studyInsights"></div>
+    </section>
+
+    <section class="panel study-trend-panel">
+      <div class="study-chart-head">
+        <div><h2>近 14 天正确率趋势</h2><p>只看有作答的日期，横向空白表示当天未练习。</p></div>
+        <div class="study-chart-legend" id="trendSummary"></div>
+      </div>
+      <div class="study-trend" id="accuracyTrend"></div>
+      <p class="study-chart-caption">正确率反映知识掌握，练习量反映投入。单日样本较少时波动属于正常现象，结合下方各知识点样本量一起判断。</p>
+    </section>
+
+    <div class="study-analytics-row">
+      <section class="panel study-chart-panel">
+        <div class="study-chart-head">
+          <div><h2>作答掌握分布</h2><p>按当前题库中每道题的最近一次作答</p></div>
+        </div>
+        <div class="study-mix">
+          <div class="study-donut" id="answerDonut" role="img"></div>
+          <div class="study-legend" id="answerMixLegend"></div>
+        </div>
+        <p class="study-chart-caption">最近作答不包含更早的已覆盖题；累计正确率请看上方指标。错题本中尚未重回正确的题计入最近答错。</p>
       </section>
-      <section class="panel">
-        <div class="panel-head small"><div><h2>近 7 天练习</h2><span class="panel-note">每日答题量</span></div><button type="button" class="panel-more" data-nav="study-log">显示更多</button></div>
-        <div class="week-chart" id="weekChart"></div>
+      <section class="panel study-chart-panel">
+        <div class="study-chart-head">
+          <div><h2>近 7 天练习量</h2><p>每天答对与答错的作答次数</p></div>
+          <div class="study-chart-legend"><span><i class="ok"></i>答对</span><span><i class="bad"></i>答错</span><button type="button" class="panel-more" data-nav="study-log">全部记录</button></div>
+        </div>
+        <div class="week-chart study-week" id="weekChart"></div>
+        <div class="study-week-summary" id="weekSummary"></div>
       </section>
     </div>
+
+    <section class="panel study-modules-panel">
+      <div class="panel-head">
+        <div><h2>知识点掌握度</h2><p>按每题最近一次作答。优先看正确率偏低且已有一定练习样本的模块。</p></div>
+        <span class="panel-note" id="moduleSummary"></span>
+      </div>
+      <div class="study-modules" id="moduleMastery"></div>
+      <p class="study-module-foot">样本少于 3 题的知识点仅供参考，暂不据此判定薄弱项。正确率不等同于考试通过率，先补最弱的一项，再用专项练习检验是否真正掌握。</p>
+    </section>
+
+    <section class="panel category-panel" id="statsPartPanel">
+      <div class="panel-head small"><h2>分级进度</h2><span class="panel-note">已答题数 / 总题数</span></div>
+      <div id="partProgress"></div>
+    </section>
     <section class="panel category-panel">
       <div class="panel-head">
         <div><h2>专题掌握度</h2><p>正确率越高，说明这个专题越稳</p></div>
@@ -12619,27 +12796,386 @@ window.QUIZ = {
   }
 
   /* ---------------- 统计页 ---------------- */
+  function studySharePercents(numbers, total) {
+    if (!total) return numbers.map(function () { return 0; });
+    var raw = numbers.map(function (n) { return n / total * 100; });
+    var out = raw.map(function (v) { return Math.floor(v); });
+    var left = 100 - out.reduce(function (a, b) { return a + b; }, 0);
+    var order = raw.map(function (v, i) { return { i: i, rest: v - out[i] }; }).sort(function (a, b) { return b.rest - a.rest || a.i - b.i; });
+    for (var k = 0; k < left && order.length; k++) out[order[k % order.length].i]++;
+    return out;
+  }
+
+  function studyRateClass(rate) {
+    return rate >= 80 ? 'good' : rate >= 60 ? 'mid' : 'low';
+  }
+
+  // 全站统计的唯一口径：当前题库状态看 answered，累计正确率看 daily，复习到期看 reviewSchedule。
+  function learningAnalytics(nowTs) {
+    var now = nowTs == null ? Date.now() : Number(nowTs);
+    if (!Number.isFinite(now)) now = Date.now();
+    var ans = store.answered && typeof store.answered === 'object' ? store.answered : {};
+    var wrong = store.wrong && typeof store.wrong === 'object' ? store.wrong : {};
+    var schedule = store.reviewSchedule && typeof store.reviewSchedule === 'object' ? store.reviewSchedule : {};
+    var daily = store.daily && typeof store.daily === 'object' ? store.daily : {};
+    var questions = Array.from(Q_BY_ID.values());
+    var total = questions.length, answered = 0, latestOk = 0, latestBad = 0, unseen = 0, wrongBook = 0, due = 0;
+    var dueList = [];
+    var moduleMap = Object.create(null);
+
+    questions.forEach(function (q) {
+      var name = String(q && q.module || '').trim() || '未分类';
+      var m = moduleMap[name];
+      if (!m) m = moduleMap[name] = { name: name, total: 0, answered: 0, correct: 0, wrongBook: 0, due: 0 };
+      m.total++;
+      var a = ans[q.id];
+      if (a && typeof a === 'object') {
+        answered++;
+        m.answered++;
+        if (a.ok === true) {
+          latestOk++;
+          m.correct++;
+        } else {
+          latestBad++;
+        }
+      } else {
+        unseen++;
+      }
+      if (wrong[q.id]) {
+        wrongBook++;
+        m.wrongBook++;
+      }
+      var r = schedule[q.id];
+      var dueAt = r && r.due != null && r.due !== '' ? Number(r.due) : NaN;
+      if (Number.isFinite(dueAt) && dueAt <= now) {
+        due++;
+        m.due++;
+        dueList.push({ id: q.id, due: dueAt });
+      }
+    });
+
+    dueList.sort(function (a, b) { return a.due - b.due; });
+    var modules = Object.keys(moduleMap).map(function (name) {
+      var m = moduleMap[name];
+      m.accuracy = m.answered ? Math.round(m.correct / m.answered * 100) : null;
+      m.wrongLatest = m.answered - m.correct;
+      return m;
+    });
+    var practicedModules = modules.filter(function (m) { return m.answered > 0; }).sort(function (a, b) {
+      return a.accuracy - b.accuracy || b.answered - a.answered || a.name.localeCompare(b.name, 'zh');
+    });
+    var confidentModules = practicedModules.filter(function (m) { return m.answered >= 3; });
+
+    var dailyRollup = Object.create(null);
+    var attempts = 0, attemptsOk = 0, learningDays = 0;
+    Object.keys(daily).forEach(function (key) {
+      var rec = daily[key] || {};
+      var n = Math.max(0, Math.floor(Number(rec.n) || 0));
+      if (!n) return;
+      var ok = Math.min(n, Math.max(0, Math.floor(Number(rec.ok) || 0)));
+      dailyRollup[key] = { n: n, ok: ok };
+      attempts += n;
+      attemptsOk += ok;
+      learningDays++;
+    });
+    var today = dailyRollup[todayKey(new Date(now))] || { n: 0, ok: 0 };
+    var streak = 0;
+    var cursor = new Date(now);
+    cursor.setHours(12, 0, 0, 0);
+    if (!(dailyRollup[todayKey(cursor)] && dailyRollup[todayKey(cursor)].n > 0)) cursor.setDate(cursor.getDate() - 1);
+    for (var z = 0; z < 3660; z++) {
+      if (dailyRollup[todayKey(cursor)] && dailyRollup[todayKey(cursor)].n > 0) {
+        streak++;
+        cursor.setDate(cursor.getDate() - 1);
+      } else {
+        break;
+      }
+    }
+
+    var recent = [];
+    for (var i = -13; i <= 0; i++) {
+      var d = new Date(now);
+      d.setHours(12, 0, 0, 0);
+      d.setDate(d.getDate() + i);
+      var key = todayKey(d);
+      var dayRec = dailyRollup[key] || { n: 0, ok: 0 };
+      recent.push({
+        key: key,
+        n: dayRec.n,
+        ok: dayRec.ok,
+        rate: dayRec.n ? Math.round(dayRec.ok / dayRec.n * 100) : null,
+        weekday: '周' + '日一二三四五六'[d.getDay()],
+        date: (d.getMonth() + 1) + '/' + d.getDate(),
+        today: i === 0
+      });
+    }
+    function sumDays(list, prop) { return list.reduce(function (sum, x) { return sum + x[prop]; }, 0); }
+    var week = recent.slice(-7);
+    var priorWeek = recent.slice(0, 7);
+    var last7Attempts = sumDays(week, 'n'), last7Ok = sumDays(week, 'ok');
+    var prior7Attempts = sumDays(priorWeek, 'n'), prior7Ok = sumDays(priorWeek, 'ok');
+    var last7Rate = last7Attempts ? Math.round(last7Ok / last7Attempts * 100) : null;
+    var prior7Rate = prior7Attempts ? Math.round(prior7Ok / prior7Attempts * 100) : null;
+    var weekRateDelta = last7Rate != null && prior7Rate != null && last7Attempts >= 10 && prior7Attempts >= 10 ? last7Rate - prior7Rate : null;
+    var currentAccuracy = attempts ? Math.round(attemptsOk / attempts * 100) : null;
+    var accuracy = currentAccuracy != null ? currentAccuracy : answered ? Math.round(latestOk / answered * 100) : null;
+    var mixShare = studySharePercents([latestOk, latestBad, unseen], total);
+
+    return {
+      total: total,
+      answered: answered,
+      latestOk: latestOk,
+      latestWrong: latestBad,
+      unseen: unseen,
+      coveragePct: total ? Math.round(answered / total * 100) : 0,
+      wrongBook: wrongBook,
+      due: due,
+      dueIds: dueList.map(function (x) { return x.id; }),
+      attempts: attempts,
+      attemptsOk: attemptsOk,
+      attemptsWrong: attempts - attemptsOk,
+      accuracy: accuracy,
+      accuracyBasis: currentAccuracy != null ? 'daily' : answered ? 'latest' : 'none',
+      currentAccuracy: currentAccuracy,
+      learningDays: learningDays,
+      today: today,
+      streak: streak,
+      recent: recent,
+      week: week,
+      last7Attempts: last7Attempts,
+      last7Ok: last7Ok,
+      last7Rate: last7Rate,
+      activeLast7: week.filter(function (x) { return x.n > 0; }).length,
+      prior7Attempts: prior7Attempts,
+      prior7Rate: prior7Rate,
+      weekRateDelta: weekRateDelta,
+      modules: modules,
+      practicedModules: practicedModules,
+      confidentModules: confidentModules.length,
+      focusModule: confidentModules[0] || practicedModules[0] || null,
+      mixShares: mixShare
+    };
+  }
+
+  function renderStudyInsights(a) {
+    var box = $('#studyInsights');
+    if (!box) return;
+    var arrow = '<svg><use href="#i-arrow-right"></use></svg>';
+    var review;
+    if (a.due > 0) {
+      review = {
+        kind: 'review', label: '优先复习', icon: '#i-clock', title: '先复习到期的 ' + a.due + ' 道题',
+        text: '间隔复习能帮助把“做过”变成“记住”。先完成到期题，再开始新内容。',
+        action: '<button type="button" class="study-insight-action" data-study-review>复习到期题' + arrow + '</button>'
+      };
+    } else if (a.wrongBook > 0) {
+      review = {
+        kind: 'review', label: '错题回访', icon: '#i-clock', title: '有 ' + a.wrongBook + ' 道错题待巩固',
+        text: '目前没有到期复习。回看错题、弄清为什么错，再做对一次比盲目刷新题更有用。',
+        action: '<button type="button" class="study-insight-action" data-nav="wrong">去错题本' + arrow + '</button>'
+      };
+    } else if (a.attempts > 0) {
+      review = {
+        kind: 'review', label: '复习节奏', icon: '#i-clock', title: '当前没有待复习任务',
+        text: '到期内容已处理完。可以继续练习新题，之后按计划回来复习。',
+        action: '<button type="button" class="study-insight-action" data-nav="home">继续练习' + arrow + '</button>'
+      };
+    } else {
+      review = {
+        kind: 'review', label: '开始学习', icon: '#i-clock', title: '先完成第一轮练习',
+        text: '系统会根据你的作答，自动安排到期复习和错题回访。',
+        action: '<button type="button" class="study-insight-action" data-nav="home">去练习' + arrow + '</button>'
+      };
+    }
+
+    var weak;
+    var fm = a.focusModule;
+    if (fm && fm.answered >= 3) {
+      weak = {
+        kind: 'weak', label: '重点巩固', icon: '#i-target', title: '重点巩固：' + fm.name,
+        text: '最近作答 ' + fm.answered + ' 题，正确率 ' + fm.accuracy + '%。' + (fm.accuracy < 60 ? '建议先回看错题和解析，再做专项练习。' : '再做一组专项练习，检验是否稳定掌握。'),
+        action: '<button type="button" class="study-insight-action" data-v118-module-practice="' + esc(fm.name) + '">练这个知识点' + arrow + '</button>'
+      };
+    } else if (fm) {
+      weak = {
+        kind: 'weak', label: '积累样本', icon: '#i-target', title: '继续熟悉「' + fm.name + '」',
+        text: '这个知识点最近只作答 ' + fm.answered + ' 题，样本还少。先积累到至少 3 题，再判断是否薄弱。',
+        action: '<button type="button" class="study-insight-action" data-v118-module-practice="' + esc(fm.name) + '">继续练这个知识点' + arrow + '</button>'
+      };
+    } else {
+      weak = {
+        kind: 'weak', label: '知识点诊断', icon: '#i-target', title: '完成一轮练习，找到薄弱点',
+        text: a.total ? '作答后这里会按知识点显示正确率、练习样本和错题数量，帮你决定先补哪一项。' : '导入题库后，就能按知识点查看掌握情况。',
+        action: '<button type="button" class="study-insight-action" data-nav="home">' + (a.total ? '去练习' : '查看题库') + arrow + '</button>'
+      };
+    }
+
+    var rhythmText;
+    if (!a.attempts) {
+      rhythmText = '每天少量练习并回顾到期内容，比一次刷很多更容易形成长期记忆。';
+    } else if (a.activeLast7 >= 4) {
+      rhythmText = '近 7 天有 ' + a.activeLast7 + ' 天在练习，累计作答 ' + a.last7Attempts + ' 次，正确率 ' + a.last7Rate + '%。保持稳定节奏，不必一次加量。';
+    } else if (a.today.n > 0) {
+      rhythmText = '今天已作答 ' + a.today.n + ' 次。近 7 天学习 ' + a.activeLast7 + ' 天，把下一轮安排在到期复习之后，更有利于巩固。';
+    } else {
+      rhythmText = '近 7 天有 ' + a.activeLast7 + ' 天在练习。今天先做一小轮，把学习和复习拆成可持续的小步骤。';
+    }
+    if (a.weekRateDelta != null && Math.abs(a.weekRateDelta) >= 3) {
+      rhythmText += a.weekRateDelta > 0 ? ' 近 7 天正确率比前 7 天高 ' + a.weekRateDelta + ' 个百分点，继续保持。' : ' 近 7 天正确率比前 7 天低 ' + (-a.weekRateDelta) + ' 个百分点，先回看错题，不必急着加量。';
+    }
+    var rhythm = {
+      kind: 'rhythm', label: '学习节奏', icon: '#i-chart', title: a.activeLast7 >= 4 ? '近 7 天学习 ' + a.activeLast7 + ' 天，节奏稳定' : a.attempts ? '保持小步前进的节奏' : '今天就是好的起点',
+      text: rhythmText,
+      action: '<button type="button" class="study-insight-action" data-nav="study-log">查看每日记录' + arrow + '</button>'
+    };
+
+    box.innerHTML = [review, weak, rhythm].map(function (x) {
+      return '<article class="study-insight" data-insight="' + x.kind + '">' +
+        '<div class="study-insight-top"><span class="study-insight-icon ' + x.kind + '"><svg><use href="' + x.icon + '"></use></svg></span><span class="study-insight-label">' + esc(x.label) + '</span></div>' +
+        '<h3>' + esc(x.title) + '</h3><p>' + esc(x.text) + '</p>' + x.action + '</article>';
+    }).join('');
+  }
+
+  function renderAccuracyTrend(a) {
+    var box = $('#accuracyTrend');
+    var summary = $('#trendSummary');
+    if (!box) return;
+    if (!window.__railStudyTrendResize) {
+      window.__railStudyTrendResize = true;
+      window.addEventListener('resize', function () {
+        clearTimeout(window.__railStudyTrendTimer);
+        window.__railStudyTrendTimer = setTimeout(function () {
+          if (state.view === 'stats') renderAccuracyTrend(learningAnalytics());
+        }, 120);
+      });
+    }
+    var recentTotal = a.recent.reduce(function (sum, d) { return sum + d.n; }, 0);
+    var recentOk = a.recent.reduce(function (sum, d) { return sum + d.ok; }, 0);
+    if (!recentTotal) {
+      box.innerHTML = '<div class="study-empty">近 14 天还没有作答记录。完成第一轮练习后，这里会显示每天的正确率变化。</div>';
+      if (summary) summary.innerHTML = '<span>近 14 天暂无作答</span>';
+      return;
+    }
+    var activeDays = a.recent.filter(function (d) { return d.n > 0; }).length;
+    if (summary) summary.innerHTML = '<span>近 14 天 <b>' + activeDays + '</b> 天有练习</span><span>作答 <b>' + recentTotal + '</b> 次</span><span>平均正确率 <b>' + Math.round(recentOk / recentTotal * 100) + '%</b></span>';
+    var compactChart = window.innerWidth <= 520;
+    var W = 600, H = compactChart ? 236 : 220, left = 42, right = 16, top = 18, bottom = compactChart ? 50 : 34;
+    var plotW = W - left - right, plotH = H - top - bottom, base = top + plotH;
+    var step = plotW / (a.recent.length - 1);
+    var svg = '<svg class="study-trend-svg" viewBox="0 0 ' + W + ' ' + H + '" role="img" aria-label="近14天正确率折线图，共作答' + recentTotal + '次，平均正确率' + Math.round(recentOk / recentTotal * 100) + '%">';
+    [0, 25, 50, 75, 100].forEach(function (v) {
+      var y = top + (100 - v) / 100 * plotH;
+      svg += '<line class="trend-grid' + (v === 50 ? ' major' : '') + '" x1="' + left + '" y1="' + y.toFixed(1) + '" x2="' + (W - right) + '" y2="' + y.toFixed(1) + '"></line>';
+      if (v === 0 || v === 50 || v === 100) svg += '<text x="' + (left - 8) + '" y="' + (y + 4).toFixed(1) + '" text-anchor="end">' + v + '%</text>';
+    });
+    var pts = a.recent.map(function (d, i) {
+      return { d: d, x: left + step * i, y: d.rate == null ? null : top + (100 - d.rate) / 100 * plotH };
+    });
+    var segments = [], current = [];
+    var labelStep = compactChart ? 3 : window.innerWidth <= 720 ? 2 : 1;
+    pts.forEach(function (p, i) {
+      if (p.y != null) current.push(p);
+      else if (current.length) { segments.push(current); current = []; }
+    });
+    if (current.length) segments.push(current);
+    var path = segments.filter(function (seg) { return seg.length > 1; }).map(function (seg) {
+      return seg.map(function (p, i) { return (i ? 'L' : 'M') + p.x.toFixed(1) + ' ' + p.y.toFixed(1); }).join(' ');
+    }).join(' ');
+    if (path) svg += '<path class="trend-line" d="' + path + '"></path>';
+    pts.forEach(function (p, i) {
+      if (p.y != null) {
+        var cls = studyRateClass(p.d.rate);
+        svg += '<circle class="trend-dot ' + cls + '" cx="' + p.x.toFixed(1) + '" cy="' + p.y.toFixed(1) + '" r="' + (compactChart ? '5.2' : '4.4') + '"><title>' + esc(p.d.key + ' · 作答 ' + p.d.n + ' 次 · 答对 ' + p.d.ok + ' 次 · 正确率 ' + p.d.rate + '%') + '</title></circle>';
+      }
+      if (p.d.today || (i % labelStep === 0 && i <= pts.length - 1 - labelStep)) {
+        svg += '<text class="' + (p.d.today ? 'trend-today' : '') + '" x="' + p.x.toFixed(1) + '" y="' + (H - 10) + '" text-anchor="middle">' + esc(p.d.today ? '今天' : p.d.date) + '</text>';
+      }
+    });
+    svg += '</svg>';
+    box.innerHTML = svg;
+  }
+
+  function renderAnswerMix(a) {
+    var donut = $('#answerDonut');
+    var legend = $('#answerMixLegend');
+    if (!donut || !legend) return;
+    var p1 = a.total ? a.latestOk / a.total * 100 : 0;
+    var p2 = a.total ? (a.latestOk + a.latestWrong) / a.total * 100 : 0;
+    donut.style.background = a.total
+      ? 'conic-gradient(var(--green) 0% ' + p1.toFixed(2) + '%, var(--red) ' + p1.toFixed(2) + '% ' + p2.toFixed(2) + '%, var(--line-strong) ' + p2.toFixed(2) + '% 100%)'
+      : 'var(--surface-3)';
+    donut.setAttribute('data-total', a.total);
+    donut.setAttribute('data-correct', a.latestOk);
+    donut.setAttribute('data-wrong', a.latestWrong);
+    donut.setAttribute('data-unseen', a.unseen);
+    donut.setAttribute('aria-label', '作答掌握分布：最近答对 ' + a.latestOk + ' 题，最近答错 ' + a.latestWrong + ' 题，尚未作答 ' + a.unseen + ' 题');
+    donut.innerHTML = '<div class="study-donut-center"><strong>' + (a.total ? a.coveragePct + '%' : '—') + '</strong><small>' + (a.total ? '已覆盖' : '暂无题目') + '</small></div>';
+    var rows = [
+      { key: 'correct', cls: 'ok', label: '最近答对', hint: '最近一次作答正确', count: a.latestOk },
+      { key: 'wrong', cls: 'bad', label: '最近答错', hint: '最近一次作答错误', count: a.latestWrong },
+      { key: 'unseen', cls: 'unseen', label: '尚未练习', hint: '当前题库中未作答', count: a.unseen }
+    ];
+    legend.innerHTML = rows.map(function (r, i) {
+      return '<div class="study-legend-item" data-segment="' + r.key + '" data-count="' + r.count + '" data-pct="' + a.mixShares[i] + '"><i class="' + r.cls + '"></i>' +
+        '<div class="study-legend-copy"><span>' + r.label + '</span><small>' + r.hint + '</small></div>' +
+        '<strong>' + r.count + ' 题 · ' + a.mixShares[i] + '%</strong></div>';
+    }).join('');
+  }
+
+  function renderModuleMastery(a) {
+    var box = $('#moduleMastery');
+    var summary = $('#moduleSummary');
+    if (!box) return;
+    if (summary) summary.textContent = a.modules.length ? '已练 ' + a.practicedModules.length + ' / ' + a.modules.length + ' 个知识点' : '';
+    if (!a.practicedModules.length) {
+      box.innerHTML = '<div class="study-empty">' + (a.total ? '还没有可分析的作答记录。练习几道题后，这里会按知识点显示正确率、样本量和错题数。' : '导入题库并开始练习后，这里会显示各知识点的掌握度。') + '</div>';
+      return;
+    }
+    box.setAttribute('tabindex', '0');
+    box.setAttribute('aria-label', '已练知识点掌握度，共 ' + a.practicedModules.length + ' 个');
+    box.innerHTML = a.practicedModules.map(function (m) {
+      var cls = studyRateClass(m.accuracy);
+      return '<div class="study-module-row" data-module="' + esc(m.name) + '" data-total="' + m.total + '" data-answered="' + m.answered + '" data-correct="' + m.correct + '" data-accuracy="' + m.accuracy + '">' +
+        '<div class="study-module-top"><span class="study-module-name" title="' + esc(m.name) + '">' + esc(m.name) + '</span>' +
+          (m.answered < 3 ? '<span class="study-sample-tag">样本少</span>' : '') +
+          '<strong class="study-module-rate ' + cls + '">' + m.accuracy + '%</strong></div>' +
+        '<div class="study-module-track"><i class="' + cls + '" style="width:' + m.accuracy + '%"></i></div>' +
+        '<div class="study-module-meta"><span>已练 ' + m.answered + ' / ' + m.total + ' 题</span><span>最近答对 ' + m.correct + ' 题</span>' +
+          (m.wrongBook ? '<span class="has-wrong">错题本 ' + m.wrongBook + '</span>' : '') +
+          (m.due ? '<span class="has-due">到期复习 ' + m.due + '</span>' : '') + '</div></div>';
+    }).join('');
+  }
+
   function renderStats() {
     if (INITIAL_EDITION) {
-      var pp = $('#partProgress');
-      if (pp && pp.closest('section')) pp.closest('section').classList.add('hidden');
+      var pp = $('#statsPartPanel');
+      if (pp) pp.classList.add('hidden');
       var st = $('#statsPartTabs');
       if (st && st.closest('section')) st.closest('section').classList.add('hidden');
     }
-    var s = overallStats();
-    var today = store.daily[todayKey()] || { n: 0, ok: 0 };
-    var streak = streakDays();
-    var coverage = s.answered && s.pct === 0 ? '不足 1%' : s.pct + '%';
+    var a = learningAnalytics();
+    var coverage = a.answered && a.coveragePct === 0 ? '不足 1%' : a.coveragePct + '%';
     var cards = [
-      ['已练题目', s.answered, '覆盖 ' + coverage + ' · 共 ' + s.total + ' 题', ''],
-      ['总正确率', s.answered ? s.rate + '%' : '—', '累计答对 ' + s.ok + ' 题', s.answered && s.rate >= 80 ? 'green' : ''],
-      ['今日练习', today.n || 0, '今日正确 ' + (today.ok || 0) + ' 题', ''],
-      ['连续打卡', streak + ' 天', streak ? '保持节奏，别断档' : '今天开个好头', streak ? 'green' : '']
+      { key: 'practiced', label: '已练题目', value: a.answered, sub: '覆盖 ' + coverage + ' · 共 ' + a.total + ' 题', cls: '' },
+      { key: 'accuracy', label: '累计正确率', value: a.accuracy == null ? '—' : a.accuracy + '%', sub: a.accuracyBasis === 'daily' ? '累计答对 ' + a.attemptsOk + ' / ' + a.attempts + ' 次作答' : a.accuracyBasis === 'latest' ? '按最近一次作答 · 答对 ' + a.latestOk + ' 题' : '暂无作答记录', cls: a.accuracy == null ? '' : a.accuracy >= 80 ? 'green' : a.accuracy < 60 ? 'red' : '' },
+      { key: 'today', label: '今日练习', value: a.today.n, sub: a.today.n ? '答对 ' + a.today.ok + ' 次 · 正确率 ' + Math.round(a.today.ok / a.today.n * 100) + '%' : '做几道题，今天就开始积累', cls: '' },
+      { key: 'streak', label: '连续学习', value: a.streak + ' 天', sub: a.streak ? '近 7 天活跃 ' + a.activeLast7 + ' 天' : '从今天开始积累', cls: a.streak ? 'green' : '' }
     ];
     $('#statCards').innerHTML = cards.map(function (c) {
-      return '<div class="stat-card ' + c[3] + '"><span>' + esc(c[0]) + '</span><strong>' + esc(c[1]) + '</strong><small>' + esc(c[2]) + '</small></div>';
+      return '<div class="stat-card ' + c.cls + '" data-stat="' + c.key + '"><span>' + esc(c.label) + '</span><strong>' + esc(c.value) + '</strong><small>' + esc(c.sub) + '</small></div>';
     }).join('');
 
+    renderStudyInsights(a);
+    renderAccuracyTrend(a);
+    renderAnswerMix(a);
+    renderWeekChart(a);
+    renderModuleMastery(a);
+
+    if (INITIAL_EDITION) {
+      renderHistory();
+      return;
+    }
+    var s = overallStats();
     $('#partProgress').innerHTML = PARTS.map(function (p, i) {
       var ps = partStats(i);
       return '<div class="part-progress-row">' +
@@ -12647,8 +13183,6 @@ window.QUIZ = {
         '<div class="progress-bar"><i style="width:' + ps.pct + '%"></i></div>' +
       '</div>';
     }).join('');
-
-    renderWeekChart();
 
     $('#statsPartTabs').innerHTML = PARTS.map(function (p, i) {
       return '<button type="button" data-sp="' + i + '" class="' + (i === state.statsPart ? 'active' : '') + '">' + esc(p.name) + '</button>';
@@ -12782,32 +13316,32 @@ window.QUIZ = {
     }).join('') + '</div>';
   }
 
-  function renderWeekChart() {
-    var days = [];
-    for (var i = -6; i <= 0; i++) {
-      var d = dayOffset(i);
-      var key = todayKey(d);
-      var rec = store.daily[key] || { n: 0, ok: 0 };
-      days.push({
-        key: key,
-        n: rec.n || 0,
-        ok: rec.ok || 0,
-        label: '周' + '日一二三四五六'[d.getDay()],
-        date: (d.getMonth() + 1) + '/' + d.getDate(),
-        today: i === 0
-      });
-    }
-    var max = Math.max.apply(null, days.map(function (d) { return d.n; }).concat([1]));
-    $('#weekChart').innerHTML = days.map(function (d) {
+  function renderWeekChart(a) {
+    var box = $('#weekChart');
+    if (!box) return;
+    a = a || learningAnalytics();
+    var max = Math.max.apply(null, a.week.map(function (d) { return d.n; }).concat([1]));
+    box.innerHTML = a.week.map(function (d) {
       var pct = d.n ? Math.max(6, Math.round(d.n / max * 100)) : 0;
-      var rate = d.n ? Math.round(d.ok / d.n * 100) + '%' : '—';
-      return '<div class="week-day' + (d.today ? ' today' : '') + '" title="' + esc(d.key + ' · ' + d.n + ' 题 · 正确率 ' + rate) + '">' +
+      var wrong = Math.max(0, d.n - d.ok);
+      var rateText = d.n ? ' · 正确率 ' + Math.round(d.ok / d.n * 100) + '%' : ' · 未作答';
+      var okHeight = d.n ? d.ok / d.n * 100 : 0, badHeight = d.n ? wrong / d.n * 100 : 0;
+      var segments = '';
+      if (okHeight > 0) segments += '<i class="week-seg ok" style="height:' + okHeight.toFixed(2) + '%"></i>';
+      if (badHeight > 0) segments += '<i class="week-seg bad" style="height:' + badHeight.toFixed(2) + '%"></i>';
+      return '<div class="week-day' + (d.today ? ' today' : '') + '" data-day="' + esc(d.key) + '" data-n="' + d.n + '" data-ok="' + d.ok + '" title="' + esc(d.key + ' · 作答 ' + d.n + ' 次 · 答对 ' + d.ok + ' 次' + rateText) + '">' +
         '<span class="week-count">' + (d.n || '') + '</span>' +
-        '<div class="week-bar-wrap"><i class="week-bar" style="height:' + pct + '%"></i></div>' +
-        '<span class="week-label">' + (d.today ? '今天' : d.label) + '</span>' +
+        '<div class="week-bar-wrap"><div class="week-bar-stack" style="height:' + pct + '%">' + segments + '</div></div>' +
+        '<span class="week-label">' + (d.today ? '今天' : d.weekday) + '</span>' +
         '<span class="week-label">' + d.date + '</span>' +
       '</div>';
     }).join('');
+    var summary = $('#weekSummary');
+    if (summary) {
+      summary.innerHTML = a.last7Attempts
+        ? '近 7 天累计 <b>' + a.last7Attempts + '</b> 次作答 · 答对 <b>' + a.last7Ok + '</b> 次 · 正确率 <b>' + a.last7Rate + '%</b>'
+        : '近 7 天还没有作答。每天练一点，这里会记录你的节奏。';
+    }
   }
 
   function renderStudyLog() {
@@ -13424,8 +13958,18 @@ window.QUIZ = {
     applyQuestionScale();
   }
 
-  var APP_VERSION = 'v1.33.4';
+  var APP_VERSION = 'v1.35.0';
   var CHANGELOG = [
+    {
+      version: 'v1.35.0',
+      round: 43,
+      changes: [
+        '修复「学习统计」中已练题目、覆盖率和正确率没有统计的问题：已练按当前题库最近有作答记录的题目去重，累计正确率按每次有效作答加权，重练、错题复习和多端同步的记录都计入，不再混入已删除题目的旧数据',
+        '新增学习分析面板：近 14 天正确率走势、最近一次作答的答对/答错/未练分布、近 7 天每日对错堆叠图、按正确率排序的知识点掌握度，以及今日优先行动建议',
+        '学习建议遵循「先完成到期复习，再巩固错题，最后练薄弱知识点」；少样本只提示继续积累，周正确率样本不足不评价升降，避免把偶然波动当成学习效果',
+        '首页复习卡、复习报告和学习统计现在共用同一份指标口径，已练题目、累计正确率、当前错题和到期复习各页面一致；适配电脑与手机，无需清除旧缓存或重新导入题库'
+      ]
+    },
     {
       version: 'v1.33.4',
       round: 42,
@@ -14607,6 +15151,20 @@ window.QUIZ = {
       $$('#statsPartTabs button').forEach(function (x) { x.classList.toggle('active', x === b); });
       renderCategoryStats();
     });
+    $('#studyInsights').addEventListener('click', function (e) {
+      var b = e.target.closest('[data-study-review]');
+      if (!b) return;
+      var a = learningAnalytics();
+      if (!a.dueIds.length) {
+        toast('目前没有到期需要复习的题目');
+        return;
+      }
+      if (window.V118 && typeof window.V118.startReview === 'function') {
+        window.V118.startReview(a.dueIds, '到期复习 · ' + a.dueIds.length + ' 道');
+      } else {
+        toast('复习模块还在加载，请稍后再试');
+      }
+    });
     $('#historyList').addEventListener('click', function (e) {
       var btn = e.target.closest('[data-history-act]');
       var item = e.target.closest('[data-history-id]');
@@ -14795,6 +15353,7 @@ window.QUIZ = {
 
   window.RailApp = {
     getQuestion: function (id) { return Q_BY_ID.get(id) || null; },
+    getLearningAnalytics: learningAnalytics,
     getCurrentQuestion: function () { return currentQuestion(); },
     getCurrentChosen: function () {
       var p = state.practice;
@@ -14857,6 +15416,7 @@ window.QUIZ = {
     qTypeShort: qTypeShort,
     isAnswerCorrect: isAnswerCorrect,
     startSession: startSession,
+    learningAnalytics: learningAnalytics,
     choose: choose,
     saveLast: saveLast,
     saveStore: saveStore,
@@ -18560,7 +19120,7 @@ window.QUIZ = {
   if (document.readyState === 'complete') setTimeout(showBootRecovery, 500);
 })();
 </script>
-<script src="v118.js?v=1.33.4"></script>
-<script src="v118-ai.js?v=1.33.4"></script>
+<script src="v118.js?v=1.35.0"></script>
+<script src="v118-ai.js?v=1.35.0"></script>
 </body>
 </html>
