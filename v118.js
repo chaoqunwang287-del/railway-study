@@ -50,6 +50,12 @@
     var qs = allQs();
     var now = Date.now();
     var ans = B.store.answered || {}, wrong = B.store.wrong || {}, rs = B.store.reviewSchedule || {};
+    /* 首页和复习报告沿用学习统计的同一份口径，避免同期数据各算各的。 */
+    var analytics = B.learningAnalytics ? B.learningAnalytics(now) : null;
+    var analyticsModules = {};
+    if (analytics) {
+      analytics.modules.forEach(function (item) { analyticsModules[item.name] = item; });
+    }
     var map = {};
     qs.forEach(function (q) {
       var name = moduleName(q);
@@ -59,6 +65,12 @@
       if (a) { m.answered++; if (a.ok) m.correct++; }
       if (wrong[q.id]) m.wrong++;
       if (rs[q.id] && Number(rs[q.id].due) <= now) m.due++;
+      if (analyticsModules[name]) {
+        m.answered = analyticsModules[name].answered;
+        m.correct = analyticsModules[name].correct;
+        m.wrong = analyticsModules[name].wrongBook;
+        m.due = analyticsModules[name].due;
+      }
     });
     var mods = Object.keys(map).map(function (k) {
       var m = map[k];
@@ -70,6 +82,14 @@
     var overall = { total: qs.length, answered: Object.keys(ans).length, correct: 0, wrong: Object.keys(wrong).length, due: 0 };
     qs.forEach(function (q) { if (ans[q.id] && ans[q.id].ok) overall.correct++; if (rs[q.id] && Number(rs[q.id].due) <= now) overall.due++; });
     overall.acc = overall.answered ? Math.round(overall.correct / overall.answered * 100) : null;
+    if (analytics) {
+      overall.answered = analytics.answered;
+      overall.correct = analytics.latestOk;
+      overall.wrong = analytics.wrongBook;
+      overall.due = analytics.due;
+      overall.acc = analytics.accuracy;
+      overall.accuracyBasis = analytics.accuracyBasis;
+    }
     var used = {};
     var today = [];
     function push(id) { if (!id || used[id] || !B.Q_BY_ID.has(id) || today.length >= 20) return; used[id] = 1; today.push(id); }
@@ -128,7 +148,7 @@
           (isStandalone() ? '' : '<button type="button" class="btn btn-ghost v118-install-btn" id="v118InstallBtn">安装到桌面</button>') +
         '</div></div>' +
       '<div class="v118-metrics">' +
-        '<div class="v118-metric"><span>已学 / 总题数</span><strong>' + o.answered + ' <small>/ ' + o.total + '</small></strong></div>' +
+        '<div class="v118-metric"><span>已练 / 总题数</span><strong>' + o.answered + ' <small>/ ' + o.total + '</small></strong></div>' +
         '<div class="v118-metric"><span>累计正确率</span><strong>' + (o.acc == null ? '—' : o.acc + '%') + '</strong></div>' +
         '<div class="v118-metric"><span>当前错题</span><strong class="' + (o.wrong ? 'is-bad' : 'is-ok') + '">' + o.wrong + '</strong></div>' +
         '<div class="v118-metric"><span>今日到期复习</span><strong class="' + (o.due ? 'is-warn' : '') + '">' + o.due + '</strong></div>' +
