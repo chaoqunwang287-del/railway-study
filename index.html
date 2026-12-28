@@ -3387,7 +3387,7 @@ html[data-theme="dark"] .modal:not(.builder-modal) > .modal-foot {
 }
 
 </style>
-<link rel="stylesheet" href="v118.css?v=1.33.2">
+<link rel="stylesheet" href="v118.css?v=1.33.3">
 </head>
 <body data-view="home">
 
@@ -3466,7 +3466,7 @@ html[data-theme="dark"] .modal:not(.builder-modal) > .modal-foot {
   <section class="view view-home" id="view-home">
     <div class="hero">
       <div class="hero-main">
-<button type="button" class="hero-badge version-badge" id="versionBtn" title="查看版本更新日志"><span class="pulse-dot"></span> 2026 版 · 纯净分享版 <b id="appVersionLabel">v1.33.2</b><svg><use href="#i-chevron-down"></use></svg></button>
+<button type="button" class="hero-badge version-badge" id="versionBtn" title="查看版本更新日志"><span class="pulse-dot"></span> 2026 版 · 纯净分享版 <b id="appVersionLabel">v1.33.3</b><svg><use href="#i-chevron-down"></use></svg></button>
         <h1>铁路货运<em>学习站</em></h1>
         <p class="hero-sub">按等级、专题、题型练习，支持随机抽题和模拟考试；也可以导入自己的 Word / Excel / PDF 题库。</p>
         <div class="hero-btns">
@@ -5280,48 +5280,6 @@ window.QUIZ = {
     });
   }
 
-  async function exportProgressHtml() {
-    if (state.practice) saveLast();
-    var date = new Date();
-    var payload = {
-      format: SNAPSHOT_FORMAT,
-      version: 1,
-      id: 'snap-' + Date.now().toString(36) + '-' + Math.random().toString(36).slice(2, 8),
-      exportedAt: Date.now(),
-      data: store
-    };
-    var html = '';
-    if (isStandaloneHtml()) {
-      var clone = document.documentElement.cloneNode(true);
-      var oldData = clone.querySelector('#' + SNAPSHOT_DATA_ID);
-      if (oldData) oldData.remove();
-      var modal = clone.querySelector('#modalRoot');
-      if (modal) modal.innerHTML = '';
-      var toastRoot = clone.querySelector('#toastRoot');
-      if (toastRoot) toastRoot.innerHTML = '';
-      var toolbar = clone.querySelector('#stemToolbar');
-      if (toolbar) { toolbar.classList.add('hidden'); toolbar.removeAttribute('style'); }
-      var body = clone.querySelector('body');
-      if (!body) return;
-      body.insertAdjacentHTML('beforeend', snapshotDataTag(payload));
-      html = '<!DOCTYPE html>\n' + clone.outerHTML;
-    } else {
-      toast('正在准备带进度 HTML…');
-      try {
-        html = await loadSnapshotTemplate();
-      } catch (err) {
-        toast('HTML 导出失败：模板未找到，请重新构建网页', 'bad');
-        return;
-      }
-      html = html.replace(/<script[^>]*id=["']railEmbeddedData["'][\s\S]*?<\/script>/i, '');
-      var tag = snapshotDataTag(payload);
-      var bodyEnd = html.toLowerCase().lastIndexOf('</body>');
-      html = bodyEnd >= 0 ? html.slice(0, bodyEnd) + tag + '\n' + html.slice(bodyEnd) : html + tag;
-    }
-    downloadSnapshotHtml(html, date);
-    toast('已导出带进度 HTML，复制到其他设备打开即可导入');
-  }
-
   function readEmbeddedSnapshot() {
     var el = document.getElementById(SNAPSHOT_DATA_ID);
     if (!el) return null;
@@ -5372,48 +5330,6 @@ window.QUIZ = {
       '使用文件进度', true).then(function (ok) {
         if (ok) applyEmbeddedSnapshot(payload);
       });
-  }
-
-  function exportSyncBackup() {
-    var blob = new Blob([JSON.stringify(store, null, 2)], { type: 'application/json' });
-    var url = URL.createObjectURL(blob);
-    var a = document.createElement('a');
-    a.href = url;
-    a.download = '铁路货运学习站-进度备份-' + todayKey() + '.json';
-    document.body.appendChild(a);
-    a.click();
-    a.remove();
-    setTimeout(function () { URL.revokeObjectURL(url); }, 2000);
-    toast('进度备份已导出');
-  }
-
-  function importSyncBackup(file) {
-    if (!file) return;
-    if (state.practice && !state.practice.finished) {
-      toast('请先结束当前练习，再导入进度', 'bad');
-      return;
-    }
-    var reader = new FileReader();
-    reader.onload = function () {
-      try {
-        var parsed = JSON.parse(String(reader.result || ''));
-        if (!parsed || typeof parsed !== 'object') throw new Error('文件格式不正确');
-        if (!window.confirm('导入后将覆盖本机当前进度，确定继续？')) return;
-        store = normalizeStore(parsed);
-        state.practice = null;
-        state.picked = new Set();
-        registerImportedQuestions();
-        saveStore();
-        applyTheme((store.settings && store.settings.theme) || 'light');
-        applyQuestionScale();
-        updateNavBadges();
-        refreshViewAfterSync();
-        toast('进度备份已导入');
-      } catch (err) {
-        toast('导入失败：' + (err.message || '文件无法读取'), 'bad');
-      }
-    };
-    reader.readAsText(file, 'utf-8');
   }
 
   /* ---------------- 云端同步（GitHub Gist） ---------------- */
@@ -13505,8 +13421,18 @@ window.QUIZ = {
     applyQuestionScale();
   }
 
-  var APP_VERSION = 'v1.33.2';
+  var APP_VERSION = 'v1.33.3';
   var CHANGELOG = [
+    {
+      version: 'v1.33.3',
+      round: 41,
+      changes: [
+        '修复「数据备份」弹窗中导出与导入入口重复显示的问题：移除下方旧的一组三个文字按钮，只保留面板内「导出与导入」一组入口',
+        '保留导出 JSON 进度备份、导入进度备份和导出带进度 HTML 三项功能；仍可导入之前导出的 JSON 备份，不改变云端同步与恢复逻辑',
+        '整理入口时一并修复备份导出：导出 JSON 与带进度 HTML 现在会等待异步读取完成，完整写入 AI 设置和规章库，不再导出空对象；仍兼容旧版 JSON 备份',
+        '同步更新版本号与离线缓存，刷新页面即可看到整理后的数据备份弹窗'
+      ]
+    },
     {
       version: 'v1.33.2',
       round: 40,
@@ -14054,7 +13980,7 @@ window.QUIZ = {
   }
 
   function openSyncDialog() {
-    if ($('#syncExportBtn')) return;
+    if ($('#syncGistInput')) return;
     var html =
       '<div class="modal-head"><div><h2>数据备份</h2><p>导出或导入本机学习数据</p></div>' +
         '<button type="button" class="modal-close" data-close aria-label="关闭"><svg><use href="#i-x"></use></svg></button></div>' +
@@ -14070,24 +13996,9 @@ window.QUIZ = {
         '<button type="button" class="text-btn" id="syncPullBtn">立即同步（自动合并）</button>' +
       '</div>' +
       '<div id="syncCloudState" style="margin:6px 0 2px;font-size:12px;line-height:1.5;opacity:.8;word-break:break-all"></div>' +
-      '<div class="sync-backup">' +
-        '<button type="button" class="text-btn" id="syncExportBtn">导出进度备份</button>' +
-        '<span>·</span>' +
-        '<button type="button" class="text-btn" id="syncImportBtn">导入进度备份</button>' +
-        '<input type="file" id="syncImportFile" accept=".json,application/json" hidden>' +
-        '<span>·</span><button type="button" class="text-btn" id="syncExportHtmlBtn">导出带进度 HTML</button>' +
-      '</div>' +
       '<div class="modal-foot"><span class="modal-note">带进度 HTML 是手动快照；云端同步走私有 GitHub Gist，会一并同步 AI 设置（含 API Key）与规章资料。</span>' +
         '<button type="button" class="btn btn-ghost" data-close>关闭</button></div>';
     openModal(html);
-    $('#syncExportBtn').addEventListener('click', exportSyncBackup);
-    if ($('#syncExportHtmlBtn')) $('#syncExportHtmlBtn').addEventListener('click', exportProgressHtml);
-    $('#syncImportBtn').addEventListener('click', function () { $('#syncImportFile').click(); });
-    $('#syncImportFile').addEventListener('change', function () {
-      var file = this.files && this.files[0];
-      if (file) importSyncBackup(file);
-      this.value = '';
-    });
     if ($('#syncTokenInput')) {
       $('#syncTokenInput').addEventListener('change', function () {
         try { localStorage.setItem(SYNC_TOKEN_KEY, this.value.trim()); } catch (err) {}
@@ -18636,7 +18547,7 @@ window.QUIZ = {
   if (document.readyState === 'complete') setTimeout(showBootRecovery, 500);
 })();
 </script>
-<script src="v118.js?v=1.33.2"></script>
-<script src="v118-ai.js?v=1.33.2"></script>
+<script src="v118.js?v=1.33.3"></script>
+<script src="v118-ai.js?v=1.33.3"></script>
 </body>
 </html>
