@@ -1666,6 +1666,7 @@ html[data-theme="dark"] .stem-mark { background: rgba(255, 205, 70, .34); color:
 @keyframes backdropIn { from { opacity: 0; } to { opacity: 1; } }
 
 .modal { width: min(580px, 100%); max-height: min(86vh, 820px); overflow-y: auto; padding: 27px 28px; border: 1px solid var(--line); border-radius: 20px; background: var(--surface); box-shadow: var(--shadow-lg); animation: modalIn .24s cubic-bezier(.2, .8, .2, 1); }
+.modal:focus { outline: none; }
 .modal.wide { width: min(720px, 100%); }
 @keyframes modalIn { from { opacity: 0; transform: translateY(12px) scale(.985); } to { opacity: 1; transform: none; } }
 
@@ -3387,7 +3388,7 @@ html[data-theme="dark"] .modal:not(.builder-modal) > .modal-foot {
 }
 
 </style>
-<link rel="stylesheet" href="v118.css?v=1.33.3">
+<link rel="stylesheet" href="v118.css?v=1.33.4">
 </head>
 <body data-view="home">
 
@@ -3466,7 +3467,7 @@ html[data-theme="dark"] .modal:not(.builder-modal) > .modal-foot {
   <section class="view view-home" id="view-home">
     <div class="hero">
       <div class="hero-main">
-<button type="button" class="hero-badge version-badge" id="versionBtn" title="查看版本更新日志"><span class="pulse-dot"></span> 2026 版 · 纯净分享版 <b id="appVersionLabel">v1.33.3</b><svg><use href="#i-chevron-down"></use></svg></button>
+<button type="button" class="hero-badge version-badge" id="versionBtn" title="查看版本更新日志"><span class="pulse-dot"></span> 2026 版 · 纯净分享版 <b id="appVersionLabel">v1.33.4</b><svg><use href="#i-chevron-down"></use></svg></button>
         <h1>铁路货运<em>学习站</em></h1>
         <p class="hero-sub">按等级、专题、题型练习，支持随机抽题和模拟考试；也可以导入自己的 Word / Excel / PDF 题库。</p>
         <div class="hero-btns">
@@ -6397,7 +6398,7 @@ window.QUIZ = {
     var root = $('#modalRoot');
     root.innerHTML =
       '<div class="modal-backdrop">' +
-        '<div class="modal' + (opts.wide ? ' wide' : '') + '" role="dialog" aria-modal="true">' +
+        '<div class="modal' + (opts.wide ? ' wide' : '') + '" role="dialog" aria-modal="true" tabindex="-1">' +
           html +
         '</div>' +
       '</div>';
@@ -6410,9 +6411,11 @@ window.QUIZ = {
       b.addEventListener('click', closeModal);
     });
     modalState = { onClose: opts.onClose || null };
-    var focusTarget = $('input, button:not(.modal-close)', $('.modal', root));
+    var modal = $('.modal', root);
+    // 敏感表单（如数据备份的 Token）可选择只聚焦弹窗容器，避免打开即选中输入框而误改。
+    var focusTarget = opts.autoFocus === false ? modal : $('input, button:not(.modal-close)', modal);
     if (focusTarget) setTimeout(function () { try { focusTarget.focus({ preventScroll: true }); } catch (e) {} }, 30);
-    return $('.modal', root);
+    return modal;
   }
 
   function closeModal() {
@@ -13421,8 +13424,18 @@ window.QUIZ = {
     applyQuestionScale();
   }
 
-  var APP_VERSION = 'v1.33.3';
+  var APP_VERSION = 'v1.33.4';
   var CHANGELOG = [
+    {
+      version: 'v1.33.4',
+      round: 42,
+      changes: [
+        '修复每次打开「数据备份」时光标自动进入 GitHub Token（API）输入框的问题：现在打开后只聚焦弹窗本身，不会直接落到任何输入框',
+        '打开备份时误按字母不会改动 Token、同步码或本机已保存的同步设置；需要修改时再手动点击对应输入框即可',
+        '保留其他弹窗原有的默认聚焦方式，数据备份、导入导出与多端同步逻辑不变',
+        '同步更新版本号与离线缓存，刷新页面即可生效'
+      ]
+    },
     {
       version: 'v1.33.3',
       round: 41,
@@ -13998,7 +14011,7 @@ window.QUIZ = {
       '<div id="syncCloudState" style="margin:6px 0 2px;font-size:12px;line-height:1.5;opacity:.8;word-break:break-all"></div>' +
       '<div class="modal-foot"><span class="modal-note">带进度 HTML 是手动快照；云端同步走私有 GitHub Gist，会一并同步 AI 设置（含 API Key）与规章资料。</span>' +
         '<button type="button" class="btn btn-ghost" data-close>关闭</button></div>';
-    openModal(html);
+    openModal(html, { autoFocus: false });
     if ($('#syncTokenInput')) {
       $('#syncTokenInput').addEventListener('change', function () {
         try { localStorage.setItem(SYNC_TOKEN_KEY, this.value.trim()); } catch (err) {}
@@ -18547,7 +18560,7 @@ window.QUIZ = {
   if (document.readyState === 'complete') setTimeout(showBootRecovery, 500);
 })();
 </script>
-<script src="v118.js?v=1.33.3"></script>
-<script src="v118-ai.js?v=1.33.3"></script>
+<script src="v118.js?v=1.33.4"></script>
+<script src="v118-ai.js?v=1.33.4"></script>
 </body>
 </html>
