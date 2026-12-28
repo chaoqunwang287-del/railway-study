@@ -697,19 +697,35 @@
     } catch (e) { B.toast('导出失败：浏览器不支持', 'bad'); }
   }
   function escapeHtmlFile(s) { return String(s).replace(/<\/script/gi, '<\\/script'); }
-  function exportProgressHtml() {
-    try {
-      var html = document.documentElement.outerHTML;
-      var snap = JSON.stringify(B.store).replace(/</g, '\\u003c');
-      var ai = window.RailAI && window.RailAI.getSyncData ? window.RailAI.getSyncData() : null;
-      var inject = '<script>window.__RAIL_V118_PROGRESS__=' + snap + ';window.__RAIL_AI_PROGRESS__=' + JSON.stringify(ai || {}).replace(/</g, '\\u003c') + ';<\/script>';
-      var doc = '<!doctype html>\n' + html;
-      doc = doc.replace('</head>', inject + '</head>');
-      doc = doc.replace('</body>', '<script>try{if(window.__RAIL_V118_PROGRESS__ && window.__railV118Bridge){window.__railV118Bridge.applyExternalStore(window.__RAIL_V118_PROGRESS__); if(window.RailAI && window.RailAI.applySyncData && window.__RAIL_AI_PROGRESS__) window.RailAI.applySyncData(window.__RAIL_AI_PROGRESS__);}}catch(e){}<\/script></body>');
-      download('railway-study-progress-' + new Date().toISOString().slice(0, 10) + '.html', doc);
-    } catch (e) { B.toast('导出带进度 HTML 失败：' + (e && e.message || e), 'bad'); }
+  function readAiBackupData() {
+    if (!window.RailAI || typeof window.RailAI.getSyncData !== 'function') return Promise.resolve(null);
+    return Promise.resolve().then(function () { return window.RailAI.getSyncData(); });
   }
-  function exportAllBackup() { download('railway-study-backup-' + new Date().toISOString().slice(0, 10) + '.json', JSON.stringify({ at: Date.now(), store: B.store, ai: window.RailAI && window.RailAI.getSyncData ? window.RailAI.getSyncData() : null }, null, 2)); }
+  function exportProgressHtml() {
+    var html, snap, name;
+    try {
+      html = document.documentElement.outerHTML;
+      snap = JSON.stringify(B.store).replace(/</g, '\\u003c');
+      name = 'railway-study-progress-' + new Date().toISOString().slice(0, 10) + '.html';
+    } catch (e) { B.toast('导出带进度 HTML 失败：' + (e && e.message || e), 'bad'); }
+    if (!html) return;
+    readAiBackupData().then(function (ai) {
+      try {
+        var inject = '<script>window.__RAIL_V118_PROGRESS__=' + snap + ';window.__RAIL_AI_PROGRESS__=' + JSON.stringify(ai || {}).replace(/</g, '\\u003c') + ';<\/script>';
+        var doc = '<!doctype html>\n' + html;
+        doc = doc.replace('</head>', inject + '</head>');
+        doc = doc.replace('</body>', '<script>try{if(window.__RAIL_V118_PROGRESS__ && window.__railV118Bridge){window.__railV118Bridge.applyExternalStore(window.__RAIL_V118_PROGRESS__); if(window.RailAI && window.RailAI.applySyncData && window.__RAIL_AI_PROGRESS__) window.RailAI.applySyncData(window.__RAIL_AI_PROGRESS__);}}catch(e){}<\/script></body>');
+        download(name, doc);
+      } catch (e) { B.toast('导出带进度 HTML 失败：' + (e && e.message || e), 'bad'); }
+    }).catch(function (e) { B.toast('导出带进度 HTML 失败：' + (e && e.message || e), 'bad'); });
+  }
+  function exportAllBackup() {
+    var storeSnap = B.store;
+    var name = 'railway-study-backup-' + new Date().toISOString().slice(0, 10) + '.json';
+    readAiBackupData().then(function (ai) {
+      download(name, JSON.stringify({ at: Date.now(), store: storeSnap, ai: ai || null }, null, 2));
+    }).catch(function (e) { B.toast('导出进度备份失败：' + (e && e.message || e), 'bad'); });
+  }
   function readBackupFile(file) {
     var fr = new FileReader();
     fr.onload = function () {
