@@ -1976,19 +1976,24 @@ html[data-theme="dark"] .stem-mark { background: rgba(255, 205, 70, .34); color:
   .stats-grid { grid-template-columns: 1fr; }
 }
 
-@media (max-width: 780px) {
-  .nav-link[data-nav="stats"] { display: none; }
+/* 窄屏顶栏分两行：品牌与工具在上，五个主导航在下并始终可见，避免挤掉「学习统计」。 */
+@media (max-width: 900px) {
+  .topbar { width: calc(100% - 24px); height: auto; min-height: 64px; flex-wrap: wrap; gap: 0 8px; padding-top: 8px; }
+  .brand { order: 1; }
+  .top-actions { order: 2; margin-left: auto; }
+  .main-nav { order: 3; flex: 0 0 100%; width: 100%; margin-left: 0; gap: 4px; padding: 6px 0 8px; }
+  .nav-link { flex: 1 1 0; min-width: 0; justify-content: center; padding: 7px 4px; font-size: 12px; }
+  .nav-link[data-nav="stats"] { display: inline-flex; }
 }
 
 @media (max-width: 720px) {
-  .topbar { width: calc(100% - 24px); height: 64px; gap: 10px; }
+  .topbar { width: calc(100% - 24px); height: auto; gap: 0 8px; }
   .brand-mark { width: 37px; height: 37px; border-radius: 11px; }
   .brand-mark svg { width: 22px; height: 22px; }
   .brand-text strong { font-size: 14px; }
   .brand-text small { display: none; }
-  .main-nav { gap: 0; }
-  .nav-link { padding: 7px 8px; font-size: 12px; }
-  .nav-link[data-nav="stats"] { display: none; }
+  .main-nav { gap: 4px; }
+  .nav-link { padding: 7px 4px; font-size: 12px; }
   .nav-badge { display: none; }
   .top-actions { gap: 4px; }
   .icon-btn { width: 34px; height: 34px; }
@@ -2165,7 +2170,7 @@ html[data-theme="dark"] .stem-mark { background: rgba(255, 205, 70, .34); color:
 
 @media (max-width: 360px) {
   .topbar { gap: 4px; }
-  .brand { display: none; }
+  .brand { display: flex; }
   .nav-link { padding: 6px 4px; font-size: 10.5px; }
   .main-nav { margin-left: auto; }
   .icon-btn { width: 32px; height: 32px; }
@@ -3522,7 +3527,7 @@ html[data-theme="dark"] .modal:not(.builder-modal) > .modal-foot {
 }
 
 </style>
-<link rel="stylesheet" href="v118.css?v=1.35.0">
+<link rel="stylesheet" href="v118.css?v=1.36.0">
 </head>
 <body data-view="home">
 
@@ -3601,7 +3606,7 @@ html[data-theme="dark"] .modal:not(.builder-modal) > .modal-foot {
   <section class="view view-home" id="view-home">
     <div class="hero">
       <div class="hero-main">
-<button type="button" class="hero-badge version-badge" id="versionBtn" title="查看版本更新日志"><span class="pulse-dot"></span> 2026 版 · 纯净分享版 <b id="appVersionLabel">v1.35.0</b><svg><use href="#i-chevron-down"></use></svg></button>
+<button type="button" class="hero-badge version-badge" id="versionBtn" title="查看版本更新日志"><span class="pulse-dot"></span> 2026 版 · 纯净分享版 <b id="appVersionLabel">v1.36.0</b><svg><use href="#i-chevron-down"></use></svg></button>
         <h1>铁路货运<em>学习站</em></h1>
         <p class="hero-sub">按等级、专题、题型练习，支持随机抽题和模拟考试；也可以导入自己的 Word / Excel / PDF 题库。</p>
         <div class="hero-btns">
@@ -13958,8 +13963,16 @@ window.QUIZ = {
     applyQuestionScale();
   }
 
-  var APP_VERSION = 'v1.35.0';
+  var APP_VERSION = 'v1.36.0';
   var CHANGELOG = [
+    {
+      version: 'v1.36.0',
+      round: 44,
+      changes: [
+        '修复手机端顶部导航没有「学习统计」入口的问题：窄屏下顶栏分为两行，品牌与常用工具在上、五个主导航入口在下，学习统计在手机、平板和电脑上都能直接点击',
+        '重新调整手机、窄屏和平板的导航间距与点击区域，五个入口始终完整显示，不再为了放下其他按钮而隐藏学习统计；桌面版布局保持不变'
+      ]
+    },
     {
       version: 'v1.35.0',
       round: 43,
@@ -19120,7 +19133,7 @@ window.QUIZ = {
   if (document.readyState === 'complete') setTimeout(showBootRecovery, 500);
 })();
 </script>
-<script src="v118.js?v=1.35.0"></script>
-<script src="v118-ai.js?v=1.35.0"></script>
+<script src="v118.js?v=1.36.0"></script>
+<script src="v118-ai.js?v=1.36.0"></script>
 </body>
 </html>
