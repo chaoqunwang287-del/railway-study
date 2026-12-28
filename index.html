@@ -3527,7 +3527,7 @@ html[data-theme="dark"] .modal:not(.builder-modal) > .modal-foot {
 }
 
 </style>
-<link rel="stylesheet" href="v118.css?v=1.36.0">
+<link rel="stylesheet" href="v118.css?v=1.37.0">
 </head>
 <body data-view="home">
 
@@ -3606,7 +3606,7 @@ html[data-theme="dark"] .modal:not(.builder-modal) > .modal-foot {
   <section class="view view-home" id="view-home">
     <div class="hero">
       <div class="hero-main">
-<button type="button" class="hero-badge version-badge" id="versionBtn" title="查看版本更新日志"><span class="pulse-dot"></span> 2026 版 · 纯净分享版 <b id="appVersionLabel">v1.36.0</b><svg><use href="#i-chevron-down"></use></svg></button>
+<button type="button" class="hero-badge version-badge" id="versionBtn" title="查看版本更新日志"><span class="pulse-dot"></span> 2026 版 · 纯净分享版 <b id="appVersionLabel">v1.37.0</b><svg><use href="#i-chevron-down"></use></svg></button>
         <h1>铁路货运<em>学习站</em></h1>
         <p class="hero-sub">按等级、专题、题型练习，支持随机抽题和模拟考试；也可以导入自己的 Word / Excel / PDF 题库。</p>
         <div class="hero-btns">
@@ -13963,8 +13963,18 @@ window.QUIZ = {
     applyQuestionScale();
   }
 
-  var APP_VERSION = 'v1.36.0';
+  var APP_VERSION = 'v1.37.0';
   var CHANGELOG = [
+    {
+      version: 'v1.37.0',
+      round: 45,
+      changes: [
+        '新增独立的「答题卡回看错题时自动 AI 核对」开关，默认开启：练习中点开答题卡里已答错的题，会自动打开 AI 核对；已有可用解析直接显示，没有才生成新的，不重复调用 AI',
+        '只在点开已答错的题时触发：切到答对、尚未作答或当前题不打开 AI；原「做错题自动 AI 解析」开关仍默认关闭，两者可分别设置，互不影响',
+        '回看错题时保持在题目处，不自动滚动到 AI 解析区；点击「下一题」、正常切换题目仍只停在题目本身，不会顺带弹出解析',
+        '学习设置与独立 AI 设置均可调整该选项并随多端同步保存；未配置 AI 接口时仅提示一次，不中断刷题'
+      ]
+    },
     {
       version: 'v1.36.0',
       round: 44,
@@ -14444,6 +14454,7 @@ window.QUIZ = {
     var aiRows = ai
       ? '<div class="gs-ai-current">当前模型：' + esc(ai.model || '未配置') + (ai.provider ? ' · ' + esc(ai.provider) : '') + '</div>' +
         gsCheckRow('gsAutoExplain', '做错题自动 AI 解析', '默认关闭；开启后，只有练习中实际答错时才自动展开新生成的 AI 解析并重点解析错因；点“不会”看答案不会触发', ai.autoExplain === true) +
+        gsCheckRow('gsAutoAiOnWrongReview', '答题卡回看错题时自动 AI 核对', '默认开启；练习中在答题卡点已答错的题，会自动打开并核对 AI 解析，不自动滚动到解析区；与上面的“做错题自动 AI 解析”相互独立', ai.autoAiOnWrongReview !== false) +
         gsCheckRow('gsUseLibrary', '自动检索规章资料库', '每次 AI 核对时，从已导入的多份规章原文中检索相关条文', ai.useLibrary !== false) +
         gsCheckRow('gsWebSearch', '回复前先联网检索规章', '先搜索政府、国铁官网的规章内容，再让 AI 核对；未配置搜索 Key 时使用本地规章库', ai.webSearch !== false) +
         gsCheckRow('gsStrict', '严格核对模式', '没有规章原文时照常给出明确解析；不编造条款号，置信度不标为“高”', ai.strict !== false) +
@@ -14538,6 +14549,7 @@ window.QUIZ = {
       if (ai && window.RailAI && typeof window.RailAI.updateSettings === 'function') {
         window.RailAI.updateSettings({
           autoExplain: $('#gsAutoExplain').checked,
+          autoAiOnWrongReview: $('#gsAutoAiOnWrongReview').checked,
           useLibrary: $('#gsUseLibrary').checked,
           webSearch: $('#gsWebSearch').checked,
           strict: $('#gsStrict').checked,
@@ -14958,11 +14970,16 @@ window.QUIZ = {
       var p = state.practice;
       if (!p) return;
       p.index = Number(b.dataset.i);
+      var wrongId = p.ids[p.index];
+      var wrongChosen = p.mode !== 'exam' && b.classList.contains('is-wrong') ? p.answers[wrongId] : null;
       closePalette();
-      // Moving with the answer card should land on the question itself, never on its saved analysis.
+      // The optional wrong-card AI check opens after switching, with its own scroll suppressed.
       renderPractice({ suppressAutoAi: true });
       saveLast();
       scrollToQuestion();
+      if (wrongChosen && window.RailAI && typeof window.RailAI.autoCheckWrongCard === 'function') {
+        window.RailAI.autoCheckWrongCard(wrongId, wrongChosen);
+      }
     });
     $('#paletteModuleSelect').addEventListener('change', function () {
       switchPracticeModule(this.value);
@@ -15529,6 +15546,7 @@ window.QUIZ = {
     useLibrary: true,
     autoExplain: false,
     autoExplainMigrationDone: true,
+    autoAiOnWrongReview: true,
     webSearch: true,
     deepThinking: false,
     searchProvider: 'tavily',
@@ -16092,6 +16110,8 @@ window.QUIZ = {
     // Earlier builds treated a missing switch as enabled. Reset that old default
     // once; later explicit choices to enable automatic analysis are preserved.
     out.autoExplain = autoExplainMigrated ? out.autoExplain === true : false;
+    //独立开关：练习时从答题卡回看已经答错的题，自动打开 AI 核对；旧缓存缺省开启。
+    out.autoAiOnWrongReview = out.autoAiOnWrongReview !== false;
     out.webSearch = out.webSearch !== false;
     out.deepThinking = out.deepThinking === true;
     out.searchProvider = ['tavily', 'bocha', 'serper'].indexOf(out.searchProvider) >= 0 ? out.searchProvider : 'tavily';
@@ -17414,7 +17434,7 @@ window.QUIZ = {
     return true;
   }
 
-  function openDrawer() {
+  function openDrawer(opts) {
     var drawer = state.drawerEl || $('#railAiDrawer');
     if (!drawer) return;
     drawer.classList.add('open');
@@ -17422,6 +17442,7 @@ window.QUIZ = {
     refreshContext();
     if (!state.messagesStarted) renderWelcome();
     syncButtons();
+    if (opts && opts.noScroll) return;
     setTimeout(function () {
       var slot = drawer.parentNode;
       if (slot && slot.classList && slot.classList.contains('rail-ai-slot') && slot.scrollIntoView) {
@@ -18006,6 +18027,7 @@ window.QUIZ = {
           '<label class="rail-ai-check"><input type="checkbox" id="railAiStrict"' + (s.strict ? ' checked' : '') + '><span><b>严格核对模式</b><span>没有规章原文时照常给出明确解析；不编造条款号，置信度不标为“高”。建议保持开启。</span></span></label>' +
           '<label class="rail-ai-check"><input type="checkbox" id="railAiUseLib"' + (s.useLibrary ? ' checked' : '') + '><span><b>自动检索规章资料库</b><span>每次核对时，从已导入的规章原文中检索相关条文，随问题一起发送。</span></span></label>' +
           '<label class="rail-ai-check"><input type="checkbox" id="railAiAutoExplain"' + (s.autoExplain === true ? ' checked' : '') + '><span><b>做错题自动 AI 解析</b><span>默认关闭；开启后，只有练习中实际答错时才自动展开新生成的 AI 解析并重点解析错因；点“不会”看答案不会触发，需要先配置 AI 接口。仅查看题目、切换答题卡、进入回顾或历史错题也不会自动打开旧解析。</span></span></label>' +
+          '<label class="rail-ai-check"><input type="checkbox" id="railAiAutoAiOnWrongReview"' + (s.autoAiOnWrongReview !== false ? ' checked' : '') + '><span><b>答题卡回看错题时自动 AI 核对</b><span>默认开启；在练习答题卡点已答错的题，自动打开并核对 AI 解析（有已保存解析时会直接展示）；只切到题目，不会自动滚动到解析区。切到答对或未答的题不会触发；与上面的“做错题自动 AI 解析”相互独立。</span></span></label>' +
           '<div class="rail-ai-web-box">' +
             '<label class="rail-ai-check"><input type="checkbox" id="railAiWebSearch"' + (s.webSearch ? ' checked' : '') + '><span><b>回复前先联网检索规章</b><span>先搜索政府、国铁官网的规章内容，再让 AI 核对；未配置搜索 Key 时自动改用本地规章库。</span></span></label>' +
             '<div class="rail-ai-grid2">' +
@@ -18112,6 +18134,7 @@ window.QUIZ = {
     state.settings.strict = !!$('#railAiStrict').checked;
     state.settings.useLibrary = !!$('#railAiUseLib').checked;
     state.settings.autoExplain = !!$('#railAiAutoExplain').checked;
+    state.settings.autoAiOnWrongReview = !!$('#railAiAutoAiOnWrongReview').checked;
     state.settings.webSearch = !!$('#railAiWebSearch').checked;
     state.settings.deepThinking = !!(document.getElementById('railAiDeepThinking') && document.getElementById('railAiDeepThinking').checked);
     state.settings.searchProvider = $('#railAiSearchProvider').value || 'tavily';
@@ -18379,6 +18402,27 @@ window.QUIZ = {
   }
 
   var autoExplainHintShown = false;
+  var autoCheckWrongCardHintShown = false;
+  function autoCheckWrongCard(qid, chosen) {
+    if (state.settings.autoAiOnWrongReview === false) return false;
+    var q = qid ? getQuestionById(qid) : null;
+    if (!q) return false;
+    if (!state.settings.apiKey && !isLocalEndpoint()) {
+      if (!autoCheckWrongCardHintShown) {
+        autoCheckWrongCardHintShown = true;
+        toast('配置 AI 接口后，答题卡回看错题会自动核对');
+      }
+      return false;
+    }
+    window.RailAI.open({
+      host: 'practice',
+      qid: q.id,
+      chosen: chosen,
+      auto: 'check',
+      noScroll: true
+    });
+    return true;
+  }
   function autoExplainCurrent(opts) {
     opts = opts || {};
     // 点“不会，直接看答案”只是主动查看答案，不等同于提交一个错误答案；不要借此自动调用 AI。
@@ -18422,7 +18466,7 @@ window.QUIZ = {
 
   function updateSettingsFromApp(patch) {
     if (patch && typeof patch === 'object') {
-      ['strict', 'useLibrary', 'autoExplain', 'webSearch', 'deepThinking'].forEach(function (k) {
+      ['strict', 'useLibrary', 'autoExplain', 'autoAiOnWrongReview', 'webSearch', 'deepThinking'].forEach(function (k) {
         if (Object.prototype.hasOwnProperty.call(patch, k)) state.settings[k] = !!patch[k];
       });
       saveSettings();
@@ -18838,10 +18882,10 @@ window.QUIZ = {
       var saved = savedNoteFor(q);
       if (saved && !opts.force && (opts.saved || (opts.auto && needFresh) || (!opts.auto && !state.messagesStarted))) {
         restoreSavedConversation(q, saved);
-        openDrawer();
+        openDrawer({ noScroll: !!opts.noScroll });
         return;
       }
-      openDrawer();
+      openDrawer({ noScroll: !!opts.noScroll });
       if (opts.auto) {
         setTimeout(function () { run(opts.auto, null, { force: !!opts.force }); }, 40);
       }
@@ -18852,6 +18896,7 @@ window.QUIZ = {
     isOpenIn: function (host) { return isOpen() && state.host === host; },
     settings: openSettings,
     autoExplain: autoExplainCurrent,
+    autoCheckWrongCard: autoCheckWrongCard,
     extractRuleFile: extractRuleFile,
     getSettings: getSettingsForApp,
     updateSettings: updateSettingsFromApp,
@@ -19133,7 +19178,7 @@ window.QUIZ = {
   if (document.readyState === 'complete') setTimeout(showBootRecovery, 500);
 })();
 </script>
-<script src="v118.js?v=1.36.0"></script>
-<script src="v118-ai.js?v=1.36.0"></script>
+<script src="v118.js?v=1.37.0"></script>
+<script src="v118-ai.js?v=1.37.0"></script>
 </body>
 </html>
