@@ -2515,6 +2515,7 @@ body.rail-ai-drawer-open .rail-ai-fab { opacity: 0; pointer-events: none; transf
   line-height: 1.4;
 }
 .rail-ai-saved-banner svg { width: 13px; height: 13px; flex: none; }
+.rail-ai-note-tip { margin: 10px 0 0; padding: 8px 10px; border: 1px solid var(--line); border-radius: 8px; color: var(--muted); background: var(--surface-2); font-size: 12px; line-height: 1.6; }
 .rail-ai-card-body { padding: 13px 14px 12px; font-size: 13px; line-height: 1.78; overflow-wrap: anywhere; }
 .rail-ai-card-body > :first-child { margin-top: 0; }
 .rail-ai-card-body > :last-child { margin-bottom: 0; }
@@ -3527,7 +3528,7 @@ html[data-theme="dark"] .modal:not(.builder-modal) > .modal-foot {
 }
 
 </style>
-<link rel="stylesheet" href="v118.css?v=1.37.0">
+<link rel="stylesheet" href="v118.css?v=1.38.0">
 </head>
 <body data-view="home">
 
@@ -3606,7 +3607,7 @@ html[data-theme="dark"] .modal:not(.builder-modal) > .modal-foot {
   <section class="view view-home" id="view-home">
     <div class="hero">
       <div class="hero-main">
-<button type="button" class="hero-badge version-badge" id="versionBtn" title="查看版本更新日志"><span class="pulse-dot"></span> 2026 版 · 纯净分享版 <b id="appVersionLabel">v1.37.0</b><svg><use href="#i-chevron-down"></use></svg></button>
+<button type="button" class="hero-badge version-badge" id="versionBtn" title="查看版本更新日志"><span class="pulse-dot"></span> 2026 版 · 纯净分享版 <b id="appVersionLabel">v1.38.0</b><svg><use href="#i-chevron-down"></use></svg></button>
         <h1>铁路货运<em>学习站</em></h1>
         <p class="hero-sub">按等级、专题、题型练习，支持随机抽题和模拟考试；也可以导入自己的 Word / Excel / PDF 题库。</p>
         <div class="hero-btns">
@@ -5335,13 +5336,36 @@ window.QUIZ = {
     return out;
   }
 
+  var MAX_AI_CHAT_MESSAGES = 80;
+
+  function normalizeAiChat(raw) {
+    var out = [];
+    var seen = {};
+    if (!Array.isArray(raw)) return out;
+    raw.forEach(function (m) {
+      if (!m || typeof m !== 'object') return;
+      var role = m.role === 'user' ? 'user' : (m.role === 'assistant' ? 'assistant' : '');
+      var content = typeof m.content === 'string' ? m.content.trim() : '';
+      if (!role || !content) return;
+      var ts = Number(m.ts) || 0;
+      var id = typeof m.id === 'string' && m.id.trim() ? m.id.trim().slice(0, 160) : 'legacy-' + role + '-' + ts + '-' + syncHash(content);
+      if (seen[id]) return;
+      seen[id] = 1;
+      out.push({ id: id, role: role, content: content, ts: ts });
+    });
+    out.sort(function (a, b) { return (a.ts - b.ts) || (String(a.id) < String(b.id) ? -1 : (String(a.id) > String(b.id) ? 1 : 0)); });
+    return out.slice(-MAX_AI_CHAT_MESSAGES);
+  }
+
   function normalizeAiNotes(raw) {
     var out = {};
     if (!raw || typeof raw !== 'object') return out;
     Object.keys(raw).forEach(function (qid) {
       var v = raw[qid], text = typeof v === 'string' ? v : (v && typeof v.text === 'string' ? v.text : '');
-      if (!text.trim()) return;
-      var note = { text: text, ts: Number(v && v.ts) || Date.now(), mode: (v && v.mode) || '' };
+      var chat = normalizeAiChat(v && typeof v === 'object' ? v.chat : null);
+      if (!text.trim() && !chat.length) return;
+      var note = { text: text, ts: Number(v && v.ts) || (chat.length ? chat[chat.length - 1].ts : 0) || Date.now(), mode: (v && v.mode) || (text.trim() ? '' : 'free') };
+      if (chat.length) note.chat = chat;
       if (v && v.search && typeof v.search === 'object') note.search = v.search;
       if (v && Array.isArray(v.localList)) note.localList = v.localList;
       out[qid] = note;
@@ -5705,6 +5729,42 @@ window.QUIZ = {
 
   function syncPickNewer(localValue, remoteValue) {
     return syncRecordStamp(remoteValue) > syncRecordStamp(localValue) ? remoteValue : localValue;
+  }
+
+  function syncMergeAiChat(localChat, remoteChat) {
+    var byId = {}, order = [];
+    (Array.isArray(localChat) ? localChat : []).concat(Array.isArray(remoteChat) ? remoteChat : []).forEach(function (m) {
+      if (!m || !m.id) return;
+      var id = String(m.id);
+      if (!byId[id]) { byId[id] = m; order.push(id); return; }
+      var oldTs = Number(byId[id].ts) || 0, newTs = Number(m.ts) || 0;
+      if (newTs > oldTs || (newTs === oldTs && JSON.stringify(m) > JSON.stringify(byId[id]))) byId[id] = m;
+    });
+    return normalizeAiChat(order.map(function (id) { return byId[id]; }));
+  }
+
+  /* 追问是逐条追加的：主解析沿用较新的那次，但两端同时新增的追问必须取并集，
+     不能像普通整条记录那样用较新的副本覆盖另一端的对话。 */
+  function syncMergeAiNotes(localMap, remoteMap, baseHashes) {
+    return syncMergeMaps(localMap, remoteMap, baseHashes, function (localNote, remoteNote) {
+      localNote = localNote && typeof localNote === 'object' ? localNote : {};
+      remoteNote = remoteNote && typeof remoteNote === 'object' ? remoteNote : {};
+      var lts = Number(localNote.ts) || 0, rts = Number(remoteNote.ts) || 0;
+      var primary = rts > lts ? remoteNote : localNote;
+      var fallback = rts > lts ? localNote : remoteNote;
+      var merged = {};
+      Object.keys(primary).forEach(function (k) { if (k !== 'chat') merged[k] = primary[k]; });
+      if (!String(merged.text || '').trim() && String(fallback.text || '').trim()) {
+        merged.text = fallback.text;
+        merged.mode = fallback.mode || merged.mode;
+        if (fallback.search) merged.search = fallback.search;
+        if (fallback.localList) merged.localList = fallback.localList;
+      }
+      var chat = syncMergeAiChat(localNote.chat, remoteNote.chat);
+      if (chat.length) merged.chat = chat; else delete merged.chat;
+      merged.ts = Math.max(lts, rts);
+      return merged;
+    });
   }
 
   function syncBaseStorageKey() { return SYNC_BASE_PREFIX + syncGist(); }
@@ -6212,9 +6272,10 @@ window.QUIZ = {
     var bh = base.hash || {};
     var out = {};
     Object.keys(local).forEach(function (k) { out[k] = local[k]; });
-    ['answered', 'wrong', 'fav', 'notes', 'expNotes', 'qNotes', 'aiNotes', 'reviewMarks', 'tags', 'qTags', 'sessionSummaries', 'reviewSchedule', 'moduleUndo'].forEach(function (k) {
+    ['answered', 'wrong', 'fav', 'notes', 'expNotes', 'qNotes', 'reviewMarks', 'tags', 'qTags', 'sessionSummaries', 'reviewSchedule', 'moduleUndo'].forEach(function (k) {
       out[k] = syncMergeMaps(local[k], remote[k], bh[k], syncPickNewer);
     });
+    out.aiNotes = syncMergeAiNotes(local.aiNotes, remote.aiNotes, bh.aiNotes);
     out.wrongFolders = syncMergeArrayById(local.wrongFolders, remote.wrongFolders, bh.wrongFolders);
     out.favFolders = syncMergeArrayById(local.favFolders, remote.favFolders, bh.favFolders);
     out.banks = syncMergeArrayById(local.banks, remote.banks, bh.banks);
@@ -9411,11 +9472,13 @@ window.QUIZ = {
   function openAiNoteEditor(qid) {
     var q = Q_BY_ID.get(qid);
     if (!q) return;
-    var note = aiNoteFor(qid);
+    var note = store.aiNotes && store.aiNotes[qid];
+    var hasThread = !!(note && Array.isArray(note.chat) && note.chat.length);
     var html = '<div class="modal-head"><div><h2>解析记录 · 第 ' + q.n + ' 题</h2><p>AI 解析或手动解析都会保存在历史记录中，可随时修改</p></div>' +
       '<button type="button" class="modal-close" data-close aria-label="关闭"><svg><use href="#i-x"></use></svg></button></div>' +
-      '<div class="modal-body"><textarea class="note-input" id="aiNoteInput" maxlength="20000" rows="10" placeholder="输入或编辑这道题的解析……">' + esc(note ? note.text : '') + '</textarea></div>' +
-      '<div class="modal-foot">' + (note ? '<button type="button" class="btn btn-ghost" id="aiNoteClear">清空解析</button>' : '') +
+      '<div class="modal-body"><textarea class="note-input" id="aiNoteInput" maxlength="20000" rows="10" placeholder="输入或编辑这道题的解析……">' + esc(note && note.text ? note.text : '') + '</textarea>' +
+      (hasThread ? '<p class="rail-ai-note-tip">保存会保留已有追问（' + note.chat.length + ' 条消息）；清空解析会同时清除这些追问。</p>' : '') + '</div>' +
+      '<div class="modal-foot">' + (note ? '<button type="button" class="btn btn-ghost" id="aiNoteClear">' + (hasThread ? '清空解析与追问' : '清空解析') + '</button>' : '') +
         '<button type="button" class="btn btn-soft" data-close>取消</button>' +
         '<button type="button" class="btn btn-primary" id="aiNoteSave">保存解析</button></div>';
     openModal(html, { wide: true });
@@ -9423,12 +9486,19 @@ window.QUIZ = {
     if (ta) setTimeout(function () { try { ta.focus(); } catch (e) {} }, 40);
     function saveNote() {
       var text = ta ? ta.value.trim() : '';
-      if (text) store.aiNotes[qid] = { text: text, ts: Date.now(), mode: (note && note.mode) || 'manual' };
+      if (text) {
+        var next = {};
+        if (note) Object.keys(note).forEach(function (k) { next[k] = note[k]; });
+        next.text = text;
+        next.ts = Date.now();
+        next.mode = (note && note.mode) || 'manual';
+        store.aiNotes[qid] = next;
+      }
       else delete store.aiNotes[qid];
       saveStore();
       closeModal();
       if (state.view === 'wrong') renderWrong();
-      toast(text ? '解析已保存' : '解析已清除');
+      toast(text ? '解析已保存' : (hasThread ? '解析与追问已清除' : '解析已清除'));
     }
     $('#aiNoteSave').addEventListener('click', saveNote);
     if ($('#aiNoteClear')) {
@@ -9437,7 +9507,7 @@ window.QUIZ = {
         saveStore();
         closeModal();
         if (state.view === 'wrong') renderWrong();
-        toast('解析已清除');
+        toast(hasThread ? '解析与追问已清除' : '解析已清除');
       });
     }
   }
@@ -13963,8 +14033,18 @@ window.QUIZ = {
     applyQuestionScale();
   }
 
-  var APP_VERSION = 'v1.37.0';
+var APP_VERSION = 'v1.38.0';
   var CHANGELOG = [
+    {
+      version: 'v1.38.0',
+      round: 46,
+      changes: [
+        'AI 解析下方的「继续追问」现在会保存历史：每轮你的提问和 AI 的回答都会留在对应题目中，退出重新打开、切换题目、刷新页面后仍可回看',
+        '再次追问会把当前题目此前保存的对话一并交给 AI 作为参考，新的回答接在原来的上下文后面；已有追问不会因为重新生成、保存主解析或下次同步而丢失',
+        '追问和主解析分开保存、互不覆盖：即使没有主解析也能保留追问；在解析记录里明确点击「清空解析与追问」才会清除该题对话，移除 API Key 后仍然可以查看已保存的历史',
+        '电脑和手机同时产生追问时会按消息自动合并、保留双方新增且不重复；旧缓存会自动兼容，同步仍保存到原来的学习数据与私有 Gist'
+      ]
+    },
     {
       version: 'v1.37.0',
       round: 45,
@@ -15415,8 +15495,39 @@ window.QUIZ = {
       if (!next) return false;
       store.aiNotes = store.aiNotes || {};
       var note = { text: next, ts: Date.now(), mode: mode || 'check' };
+      var previous = store.aiNotes[id];
+      var keptChat = normalizeAiChat(previous && previous.chat);
+      if (keptChat.length) note.chat = keptChat;
       if (extra && extra.search && typeof extra.search === 'object') note.search = extra.search;
       if (extra && Array.isArray(extra.localList)) note.localList = extra.localList;
+      store.aiNotes[id] = note;
+      saveStore();
+      if (state.view === 'wrong' && state.historyTab !== 'fav') renderWrong();
+      return true;
+    },
+    appendAiFollowup: function (id, userText, assistantText, extra) {
+      var q = Q_BY_ID.get(id);
+      var asked = String(userText || '').replace(/\r\n?/g, '\n').trim();
+      var reply = String(assistantText || '').replace(/\r\n?/g, '\n').trim();
+      if (!q || !asked || !reply) return false;
+      store.aiNotes = store.aiNotes || {};
+      var previous = store.aiNotes[id] && typeof store.aiNotes[id] === 'object' ? store.aiNotes[id] : {};
+      var now = Date.now();
+      var startTs = Number(extra && extra.askedAt) || now;
+      var endTs = Math.max(now, startTs + 1);
+      var seed = now.toString(36) + '-' + Math.random().toString(36).slice(2, 10);
+      var chat = normalizeAiChat(previous.chat);
+      chat.push({ id: 'm-' + seed + '-1', role: 'user', content: asked, ts: startTs });
+      chat.push({ id: 'm-' + seed + '-2', role: 'assistant', content: reply, ts: endTs });
+      var note = {};
+      Object.keys(previous).forEach(function (k) { if (k !== 'chat') note[k] = previous[k]; });
+      note.chat = normalizeAiChat(chat);
+      note.ts = endTs;
+      if (!String(note.text || '').trim()) {
+        note.mode = 'free';
+        if (extra && extra.search && typeof extra.search === 'object') note.search = extra.search;
+        if (extra && Array.isArray(extra.localList)) note.localList = extra.localList;
+      }
       store.aiNotes[id] = note;
       saveStore();
       if (state.view === 'wrong' && state.historyTab !== 'fav') renderWrong();
@@ -17638,11 +17749,18 @@ window.QUIZ = {
   function savedNoteFor(q) {
     if (!q || !window.RailApp || typeof window.RailApp.getAiAnalysis !== 'function') return null;
     var note = window.RailApp.getAiAnalysis(q.id);
-    if (!note || typeof note.text !== 'string' || !note.text.trim()) return null;
-    if (aiAnswerProblem(q, note.text)) return null;
-    var safeText = enforceBankAnswerText(q, note.text);
+    if (!note) return null;
+    var text = typeof note.text === 'string' ? note.text.trim() : '';
+    var chat = Array.isArray(note.chat) ? note.chat : [];
+    if (!text && !chat.length) return null;
+    if (!text) return note;
+    if (aiAnswerProblem(q, text)) return null;
+    var safeText = enforceBankAnswerText(q, text);
     if (safeText === note.text) return note;
-    return { text: safeText, ts: note.ts, mode: note.mode, search: note.search, localList: note.localList };
+    var safeNote = {};
+    Object.keys(note).forEach(function (k) { safeNote[k] = note[k]; });
+    safeNote.text = safeText;
+    return safeNote;
   }
 
   function savedNoteTime(ts) {
@@ -17653,27 +17771,48 @@ window.QUIZ = {
   }
 
   function restoreSavedConversation(q, note) {
-    if (!q || !note || !note.text) return false;
+    var savedText = note && typeof note.text === 'string' ? note.text.trim() : '';
+    var savedChat = note && Array.isArray(note.chat) ? note.chat : [];
+    if (!q || !note || (!savedText && !savedChat.length)) return false;
     resetConversation();
     state.messagesStarted = true;
-    var mode = note.mode || 'check';
+    var mode = note.mode || (savedText ? 'check' : 'free');
     state.lastMode = mode;
     state.lastSearch = note.search || null;
     state.searchInfo = note.search || null;
     state.currentSources = (note.search && note.search.results) || [];
-    var card = addAssistantCard();
-    renderAssistant(card, note.text, false, note.search || null, note.localList || []);
-    if (card.cacheTag) {
-      card.cacheTag.classList.remove('hidden');
-      card.cacheTag.textContent = '已保存解析';
+    if (savedText) {
+      var card = addAssistantCard();
+      renderAssistant(card, savedText, false, note.search || null, note.localList || []);
+      if (card.cacheTag) {
+        card.cacheTag.classList.remove('hidden');
+        card.cacheTag.textContent = savedChat.length ? '已保存解析 · ' + savedChat.length + ' 条追问' : '已保存解析';
+      }
+      var banner = document.createElement('div');
+      banner.className = 'rail-ai-saved-banner';
+      banner.innerHTML = '<svg><use href="#i-file"></use></svg><span>已保存的 AI 解析 · ' + savedNoteTime(note.ts) + '</span>';
+      card.content.insertBefore(banner, card.content.firstChild);
+      addCardFooter(card, savedText, { mode: mode });
+      state.history.push({ role: 'user', content: modeLabel(mode) });
+      state.history.push({ role: 'assistant', content: savedText });
     }
-    var banner = document.createElement('div');
-    banner.className = 'rail-ai-saved-banner';
-    banner.innerHTML = '<svg><use href="#i-file"></use></svg><span>已保存的 AI 解析 · ' + savedNoteTime(note.ts) + '</span>';
-    card.content.insertBefore(banner, card.content.firstChild);
-    addCardFooter(card, note.text, { mode: mode });
-    state.history.push({ role: 'user', content: modeLabel(mode) });
-    state.history.push({ role: 'assistant', content: note.text });
+    savedChat.forEach(function (message) {
+      if (!message || !message.content) return;
+      if (message.role === 'user') {
+        addUserBubble(message.content);
+        state.history.push({ role: 'user', content: message.content });
+        return;
+      }
+      if (message.role !== 'assistant') return;
+      var historyCard = addAssistantCard();
+      renderAssistant(historyCard, message.content, false, note.search || null, note.localList || []);
+      if (historyCard.cacheTag) {
+        historyCard.cacheTag.classList.remove('hidden');
+        historyCard.cacheTag.textContent = '追问记录';
+      }
+      addCardFooter(historyCard, message.content, { mode: 'free' });
+      state.history.push({ role: 'assistant', content: message.content });
+    });
     if (!state.activeRun) setBusy(false);
     scrollBottom();
     return true;
@@ -17818,6 +17957,7 @@ window.QUIZ = {
       cancelled: false,
       controller: null,
       history: state.history.slice(-MAX_HISTORY),
+      askedAt: Date.now(),
       card: card
     };
     state.activeRun = task;
@@ -17940,6 +18080,9 @@ window.QUIZ = {
       }
       if (q && mode !== 'free' && window.RailApp && window.RailApp.saveAiAnalysis) {
         window.RailApp.saveAiAnalysis(q.id, safeText, mode, { search: search, localList: localList });
+      }
+      if (q && mode === 'free' && window.RailApp && typeof window.RailApp.appendAiFollowup === 'function') {
+        window.RailApp.appendAiFollowup(q.id, historyUser, safeText, { askedAt: task.askedAt, search: search, localList: localList });
       }
       if (key) cachePut({ key: key, qid: q ? q.id : '', mode: mode, text: safeText, ts: Date.now(), model: state.settings.model });
       finishRunTask(task);
@@ -19178,7 +19321,7 @@ window.QUIZ = {
   if (document.readyState === 'complete') setTimeout(showBootRecovery, 500);
 })();
 </script>
-<script src="v118.js?v=1.37.0"></script>
-<script src="v118-ai.js?v=1.37.0"></script>
+<script src="v118.js?v=1.38.0"></script>
+<script src="v118-ai.js?v=1.38.0"></script>
 </body>
 </html>
