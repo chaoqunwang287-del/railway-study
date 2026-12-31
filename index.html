@@ -1022,6 +1022,7 @@ html[data-theme="dark"] .stem-mark { background: rgba(255, 205, 70, .34); color:
 .q-bottom-right { flex: 0 0 auto; margin-left: auto; order: 2; }
 .q-bottom-options { flex: 0 0 100%; display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 6px 18px; min-width: 0; order: 3; }
 .key-hint { color: var(--muted); font-size: 10px; white-space: nowrap; }
+.mobile-swipe-hint { display: none; color: var(--muted); font-size: 10px; line-height: 1.5; white-space: nowrap; }
 #favBtn.active { color: var(--amber); border-color: color-mix(in srgb, var(--amber) 30%, var(--line)); background: var(--amber-soft); }
 #favBtn.active svg { fill: currentColor; }
 
@@ -2091,6 +2092,7 @@ html[data-theme="dark"] .stem-mark { background: rgba(255, 205, 70, .34); color:
   .q-bottom-options { flex: 1 1 auto; width: auto; order: 2; justify-content: flex-start; gap: 6px 12px; }
   .q-bottom-right { flex: 0 0 auto; width: auto; order: 3; justify-content: flex-end; margin-left: 0; }
   .key-hint { display: none; }
+  .mobile-swipe-hint { display: inline; }
   .q-bottom .btn { flex: 1; }
   .q-bottom-left .btn { width: 100%; }
   #favBtn, #noteBtn { flex: 0 0 auto; }
@@ -3528,7 +3530,7 @@ html[data-theme="dark"] .modal:not(.builder-modal) > .modal-foot {
 }
 
 </style>
-<link rel="stylesheet" href="v118.css?v=1.38.0">
+<link rel="stylesheet" href="v118.css?v=1.39.0">
 </head>
 <body data-view="home">
 
@@ -3607,7 +3609,7 @@ html[data-theme="dark"] .modal:not(.builder-modal) > .modal-foot {
   <section class="view view-home" id="view-home">
     <div class="hero">
       <div class="hero-main">
-<button type="button" class="hero-badge version-badge" id="versionBtn" title="查看版本更新日志"><span class="pulse-dot"></span> 2026 版 · 纯净分享版 <b id="appVersionLabel">v1.38.0</b><svg><use href="#i-chevron-down"></use></svg></button>
+<button type="button" class="hero-badge version-badge" id="versionBtn" title="查看版本更新日志"><span class="pulse-dot"></span> 2026 版 · 纯净分享版 <b id="appVersionLabel">v1.39.0</b><svg><use href="#i-chevron-down"></use></svg></button>
         <h1>铁路货运<em>学习站</em></h1>
         <p class="hero-sub">按等级、专题、题型练习，支持随机抽题和模拟考试；也可以导入自己的 Word / Excel / PDF 题库。</p>
         <div class="hero-btns">
@@ -3825,6 +3827,7 @@ html[data-theme="dark"] .modal:not(.builder-modal) > .modal-foot {
           <div class="q-bottom-options">
             <label class="auto-next-toggle"><input type="checkbox" id="autoNextToggle"> 答对自动下一题</label>
             <span class="key-hint" id="keyHint">键盘 A–D 选择 · ← → 切换</span>
+            <span class="mobile-swipe-hint">左右滑动切题</span>
           </div>
           <div class="q-bottom-right">
             <button type="button" class="btn btn-primary" id="nextBtn"><span>下一题</span><svg><use href="#i-arrow-right"></use></svg></button>
@@ -14033,8 +14036,18 @@ window.QUIZ = {
     applyQuestionScale();
   }
 
-var APP_VERSION = 'v1.38.0';
+var APP_VERSION = 'v1.39.0';
   var CHANGELOG = [
+    {
+      version: 'v1.39.0',
+      round: 47,
+      changes: [
+        '手机做题页支持左右滑动切题：在题干或选项区域轻滑，向左进入下一题，向右返回上一题；与「下一题」「上一题」遵守相同的交卷和首尾边界规则',
+        '手机端底部会显示「左右滑动切题」提示；桌面端保持原来的按钮、鼠标和键盘快捷键操作，不启用手势',
+        '滑动会识别主要方向并设置距离阈值：上下滚动页面、轻点选择、长按选字，以及在输入框、下拉框、标签编辑、答题卡、AI 面板和弹窗中的操作都不会误切题',
+        '手势只改变当前练习的切题方式，不新增数据类型；已有题库、作答进度、错题、收藏、笔记、设置与多端同步保持不变'
+      ]
+    },
     {
       version: 'v1.38.0',
       round: 46,
@@ -14913,31 +14926,108 @@ var APP_VERSION = 'v1.38.0';
     });
     $('#multiConfirmBtn').addEventListener('click', confirmMulti);
     $('#dontKnowBtn').addEventListener('click', markUnknown);
-    $('#prevBtn').addEventListener('click', function () {
+    function movePractice(delta) {
       var p = state.practice;
-      if (!p || p.index === 0) return;
+      if (!p || (delta !== -1 && delta !== 1)) return false;
+      if (delta < 0 && p.index === 0) return false;
       if (state.autoNextTimer) { clearTimeout(state.autoNextTimer); state.autoNextTimer = null; }
-      p.index--;
-      renderPractice();
-      saveLast();
-      scrollToQuestion();
-    });
-    $('#retryQuestionBtn').addEventListener('click', redoCurrentQuestion);
-    $('#editQuestionBtn').addEventListener('click', openCurrentQuestionEditor);
-    $('#nextBtn').addEventListener('click', function () {
-      var p = state.practice;
-      if (!p) return;
-      if (state.autoNextTimer) { clearTimeout(state.autoNextTimer); state.autoNextTimer = null; }
-      if (p.index >= p.ids.length - 1) {
+      if (delta > 0 && p.index >= p.ids.length - 1) {
         if (p.mode === 'exam') askSubmit();
         else requestFinish();
-        return;
+        return true;
       }
-      p.index++;
+      p.index += delta;
       renderPractice();
       saveLast();
       scrollToQuestion();
-    });
+      return true;
+    }
+    $('#prevBtn').addEventListener('click', function () { movePractice(-1); });
+    $('#retryQuestionBtn').addEventListener('click', redoCurrentQuestion);
+    $('#editQuestionBtn').addEventListener('click', openCurrentQuestionEditor);
+    $('#nextBtn').addEventListener('click', function () { movePractice(1); });
+
+    // 手机触屏：在题目区域左右滑动切题；保留竖向滚动、输入和文字选择。
+    var practiceTouch = null;
+    var suppressSwipeClickUntil = 0;
+    var practiceSwipeArea = $('#view-practice');
+
+    function canStartPracticeSwipe(target) {
+      if (!target || state.view !== 'practice') return false;
+      if (document.body.classList.contains('rail-ai-drawer-open')) return false;
+      if ($('#modalRoot').children.length) return false;
+      var el = target.nodeType === 1 ? target : target.parentElement;
+      if (!el || !el.closest('#view-practice')) return false;
+      if (el.closest('input, textarea, select, label, a, [contenteditable="true"], [contenteditable=""], .rail-ai-drawer, .rail-ai-slot, .palette-panel, .stem-toolbar, .q-tag-quick, .q-tag-editor, .q-tag-suggest, .practice-stats')) return false;
+      if (el.closest('button') && !el.closest('.option, .judge-btn')) return false;
+      var selection = window.getSelection && window.getSelection();
+      if (selection && !selection.isCollapsed) return false;
+      for (var node = el; node && node !== practiceSwipeArea; node = node.parentElement) {
+        var style = getComputedStyle(node);
+        if ((style.overflowX === 'auto' || style.overflowX === 'scroll') && node.scrollWidth > node.clientWidth + 4) return false;
+      }
+      return true;
+    }
+
+    if (practiceSwipeArea) {
+      practiceSwipeArea.addEventListener('touchstart', function (e) {
+        practiceTouch = null;
+        suppressSwipeClickUntil = 0;
+        if (!e.touches || e.touches.length !== 1) return;
+        if (!canStartPracticeSwipe(e.target)) return;
+        var t = e.touches[0];
+        practiceTouch = { id: t.identifier, x: t.clientX, y: t.clientY, lastX: t.clientX, lastY: t.clientY, axis: '', at: Date.now() };
+      }, { passive: true });
+
+      practiceSwipeArea.addEventListener('touchmove', function (e) {
+        if (!practiceTouch) return;
+        if (!e.touches || e.touches.length !== 1) { practiceTouch = null; return; }
+        var t = null;
+        for (var i = 0; i < e.touches.length; i++) {
+          if (e.touches[i].identifier === practiceTouch.id) { t = e.touches[i]; break; }
+        }
+        if (!t) { practiceTouch = null; return; }
+        var dx = t.clientX - practiceTouch.x;
+        var dy = t.clientY - practiceTouch.y;
+        if (!practiceTouch.axis) {
+          if (Math.abs(dx) < 9 && Math.abs(dy) < 9) return;
+          var selection = window.getSelection && window.getSelection();
+          if ((selection && !selection.isCollapsed) || Date.now() - practiceTouch.at > 600) { practiceTouch = null; return; }
+          if (Math.abs(dx) >= 12 && Math.abs(dx) > Math.abs(dy) * 1.35) practiceTouch.axis = 'x';
+          else { practiceTouch = null; return; }
+        }
+        if (practiceTouch.axis === 'x') {
+          if (e.cancelable) e.preventDefault();
+          suppressSwipeClickUntil = Date.now() + 500;
+          practiceTouch.lastX = t.clientX;
+          practiceTouch.lastY = t.clientY;
+        }
+      }, { passive: false });
+
+      practiceSwipeArea.addEventListener('touchend', function (e) {
+        var swipe = practiceTouch;
+        practiceTouch = null;
+        if (!swipe || swipe.axis !== 'x' || !e.changedTouches || e.changedTouches.length !== 1) return;
+        var t = e.changedTouches[0];
+        if (t.identifier !== swipe.id) return;
+        var dx = t.clientX - swipe.x;
+        var dy = t.clientY - swipe.y;
+        if (Math.abs(dx) < 56 || Math.abs(dx) <= Math.abs(dy)) return;
+        if (movePractice(dx < 0 ? 1 : -1)) {
+          suppressSwipeClickUntil = Date.now() + 500;
+          if (e.cancelable) e.preventDefault();
+        }
+      }, { passive: false });
+
+      practiceSwipeArea.addEventListener('touchcancel', function () { practiceTouch = null; }, { passive: true });
+      practiceSwipeArea.addEventListener('click', function (e) {
+        if (Date.now() <= suppressSwipeClickUntil) {
+          suppressSwipeClickUntil = 0;
+          e.preventDefault();
+          e.stopPropagation();
+        }
+      }, true);
+    }
     $('#noteBtn').addEventListener('click', openNoteEditor);
     $('#qNoteEdit').addEventListener('click', openNoteEditor);
     $('#qExplanationEdit').addEventListener('click', openExplanationEditor);
@@ -19321,7 +19411,7 @@ var APP_VERSION = 'v1.38.0';
   if (document.readyState === 'complete') setTimeout(showBootRecovery, 500);
 })();
 </script>
-<script src="v118.js?v=1.38.0"></script>
-<script src="v118-ai.js?v=1.38.0"></script>
+<script src="v118.js?v=1.39.0"></script>
+<script src="v118-ai.js?v=1.39.0"></script>
 </body>
 </html>
