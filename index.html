@@ -3543,7 +3543,7 @@ html[data-theme="dark"] .modal:not(.builder-modal) > .modal-foot {
 }
 
 </style>
-<link rel="stylesheet" href="v118.css?v=1.40.0">
+<link rel="stylesheet" href="v118.css?v=1.41.0">
 </head>
 <body data-view="home">
 
@@ -3622,7 +3622,7 @@ html[data-theme="dark"] .modal:not(.builder-modal) > .modal-foot {
   <section class="view view-home" id="view-home">
     <div class="hero">
       <div class="hero-main">
-<button type="button" class="hero-badge version-badge" id="versionBtn" title="查看版本更新日志"><span class="pulse-dot"></span> 2026 版 · 纯净分享版 <b id="appVersionLabel">v1.40.0</b><svg><use href="#i-chevron-down"></use></svg></button>
+<button type="button" class="hero-badge version-badge" id="versionBtn" title="查看版本更新日志"><span class="pulse-dot"></span> 2026 版 · 纯净分享版 <b id="appVersionLabel">v1.41.0</b><svg><use href="#i-chevron-down"></use></svg></button>
         <h1>铁路货运<em>学习站</em></h1>
         <p class="hero-sub">按等级、专题、题型练习，支持随机抽题和模拟考试；也可以导入自己的 Word / Excel / PDF 题库。</p>
         <div class="hero-btns">
@@ -5570,6 +5570,9 @@ window.QUIZ = {
   var syncLastAt = 0;
   var syncApplying = false;
   var syncRateLimitedUntil = 0;
+  var syncNetworkRetryTimer = null;
+  var syncNetworkNextRetryAt = 0;
+  var syncNetworkFailCount = 0;
   // 自动同步节流：保存后稍等再合并上传，连续答题也最多等一小段时间；空闲轮询放慢，
   // 页面重新聚焦、联网等事件短时间只触发一次，避免无谓消耗 GitHub API 限额。
   var SYNC_SAVE_DELAY_MS = 8000;
@@ -5577,6 +5580,9 @@ window.QUIZ = {
   var SYNC_POLL_MS = 90000;
   var SYNC_TRIGGER_MIN_GAP_MS = 15000;
   var SYNC_QUEUED_DELAY_MS = 3000;
+  var SYNC_REQUEST_TIMEOUT_MS = 30000;
+  var SYNC_NETWORK_RETRY_BASE_MS = 8000;
+  var SYNC_NETWORK_RETRY_MAX_MS = 60000;
   var syncDirtySince = 0;
   var syncLastAttemptAt = 0;
   var syncSaveEpoch = 0;
@@ -5624,6 +5630,33 @@ window.QUIZ = {
     return p(d.getMonth() + 1) + '-' + p(d.getDate()) + ' ' + p(d.getHours()) + ':' + p(d.getMinutes());
   }
 
+  function syncNetworkError(err) {
+    var timedOut = !!(err && err.name === 'AbortError');
+    var raw = String((err && err.message) || 'Failed to fetch').slice(0, 120);
+    var error = new Error(timedOut
+      ? '连接 GitHub 超时。请检查手机网络、代理或 VPN；本机数据已保存。'
+      : '无法连接 GitHub（' + raw + '）。请检查手机网络、代理或 VPN；本机数据已保存。');
+    error.networkFailure = true;
+    error.timedOut = timedOut;
+    return error;
+  }
+
+  async function syncFetchRequest(url, options) {
+    var controller = typeof AbortController === 'function' ? new AbortController() : null;
+    var timer = null;
+    if (controller) {
+      options = Object.assign({}, options || {}, { signal: controller.signal });
+      timer = setTimeout(function () { controller.abort(); }, SYNC_REQUEST_TIMEOUT_MS);
+    }
+    try {
+      return await fetch(url, options);
+    } catch (err) {
+      throw syncNetworkError(err);
+    } finally {
+      if (timer) clearTimeout(timer);
+    }
+  }
+
   async function syncApi(path, options) {
     options = options || {};
     var headers = {
@@ -5632,7 +5665,7 @@ window.QUIZ = {
       'X-GitHub-Api-Version': '2022-11-28'
     };
     if (options.body) headers['Content-Type'] = 'application/json';
-    var res = await fetch(SYNC_API + path, {
+    var res = await syncFetchRequest(SYNC_API + path, {
       method: options.method || 'GET',
       headers: headers,
       body: options.body,
@@ -5918,7 +5951,7 @@ window.QUIZ = {
     if (!file) throw new Error('云端副本里没有数据文件');
     var content = file.content || '';
     if (file.truncated && file.raw_url) {
-      var raw = await fetch(file.raw_url, { cache: 'no-store' });
+      var raw = await syncFetchRequest(file.raw_url, { cache: 'no-store' });
       if (!raw.ok) throw new Error('读取云端文件失败 ' + raw.status);
       content = await raw.text();
     }
@@ -6379,6 +6412,26 @@ window.QUIZ = {
     }, wait);
   }
 
+  function syncClearNetworkRetry(resetBackoff) {
+    if (syncNetworkRetryTimer) {
+      clearTimeout(syncNetworkRetryTimer);
+      syncNetworkRetryTimer = null;
+    }
+    syncNetworkNextRetryAt = 0;
+    if (resetBackoff) syncNetworkFailCount = 0;
+  }
+
+  function syncScheduleNetworkRetry() {
+    if (syncNetworkRetryTimer || !syncConfigured()) return;
+    var delay = Math.min(SYNC_NETWORK_RETRY_MAX_MS, SYNC_NETWORK_RETRY_BASE_MS * Math.pow(2, Math.max(0, syncNetworkFailCount - 1)));
+    syncNetworkNextRetryAt = Date.now() + delay;
+    syncNetworkRetryTimer = setTimeout(function () {
+      syncNetworkRetryTimer = null;
+      syncNetworkNextRetryAt = 0;
+      if (syncConfigured() && document.visibilityState !== 'hidden') syncNow(true);
+    }, delay);
+  }
+
   function syncBeforeSave() {
     if (syncApplying) return;
     store.settings.lastChangeAt = Date.now();
@@ -6400,6 +6453,13 @@ window.QUIZ = {
       return false;
     }
     syncBusy = true;
+    // A manual attempt (or the scheduled retry itself) supersedes the old retry timer.
+    // The failure counter is reset only after a real success so backoff still grows across retries.
+    if (syncNetworkRetryTimer) {
+      clearTimeout(syncNetworkRetryTimer);
+      syncNetworkRetryTimer = null;
+      syncNetworkNextRetryAt = 0;
+    }
     var syncEpochAtStart = syncSaveEpoch;
     syncLastAttemptAt = Date.now();
     try {
@@ -6474,6 +6534,7 @@ window.QUIZ = {
       syncLastError = '';
       syncNotifiedError = '';
       syncRateLimitedUntil = 0;
+      syncClearNetworkRetry(true);
       // 如果同步请求期间又有新的本机保存，不要清掉新的未同步标记。
       if (syncSaveEpoch === syncEpochAtStart) syncDirtySince = 0;
       syncUpdateUI();
@@ -6482,6 +6543,12 @@ window.QUIZ = {
     } catch (err) {
       syncLastError = (err && err.message) || String(err);
       if (err && err.rateLimited) syncRateLimitedUntil = Math.max(syncRateLimitedUntil, Number(err.until) || 0);
+      if (err && err.networkFailure) {
+        syncNetworkFailCount++;
+        syncScheduleNetworkRetry();
+      } else if (err && err.rateLimited) {
+        syncClearNetworkRetry(true);
+      }
       try { if (window.RailUpgrade && typeof window.RailUpgrade.onSyncFailure === 'function') window.RailUpgrade.onSyncFailure(syncLastError); } catch (e2) {}
       syncUpdateUI();
       if (!silent) toast('同步失败：' + syncLastError, 'bad');
@@ -6522,6 +6589,7 @@ window.QUIZ = {
     }
     if (syncBusy) return false;
     syncBusy = true;
+    syncClearNetworkRetry(false);
     var createEpochAtStart = syncSaveEpoch;
     try {
       var ai = await syncCollectAi();
@@ -6542,6 +6610,7 @@ window.QUIZ = {
       if (input) input.value = gist.id;
       syncLastAt = Date.now();
       syncLastError = '';
+      syncClearNetworkRetry(true);
       if (syncSaveEpoch === createEpochAtStart) syncDirtySince = 0;
       syncUpdateUI();
       toast('已创建云端副本，另一台设备填同样的 Token 和同步码即可自动合并');
@@ -6562,7 +6631,12 @@ window.QUIZ = {
     syncBindLifecycle._bound = true;
     var poke = function () { syncAuto(); };
     document.addEventListener('visibilitychange', function () { if (document.visibilityState === 'visible') poke(); });
-    window.addEventListener('online', poke);
+    window.addEventListener('online', function () {
+      // 网络刚恢复时跳过刚才失败留下的静默窗口，立刻重试并向用户反馈结果。
+      syncClearNetworkRetry(true);
+      syncLastAttemptAt = 0;
+      poke();
+    });
     window.addEventListener('focus', poke);
     window.addEventListener('pagehide', function () {
       if (syncTimer) { clearTimeout(syncTimer); syncTimer = null; }
@@ -6574,6 +6648,7 @@ window.QUIZ = {
 
   function syncConfigChanged() {
     syncRateLimitedUntil = 0;
+    syncClearNetworkRetry(true);
     syncUpdateUI();
     if (!syncConfigured()) return;
     clearTimeout(syncConfigChanged._t);
@@ -6603,6 +6678,7 @@ window.QUIZ = {
       (syncLastAt ? ' · 上次同步 ' + syncTime(syncLastAt) : '') +
       (syncBusy ? ' · 同步中…' : '');
     if (syncLastError) text += ' · 错误：' + syncLastError;
+    if (syncNetworkNextRetryAt) text += ' · 下次自动重试 ' + syncTime(syncNetworkNextRetryAt);
     el.textContent = text;
   }
 
@@ -14049,8 +14125,18 @@ window.QUIZ = {
     applyQuestionScale();
   }
 
-var APP_VERSION = 'v1.40.0';
+var APP_VERSION = 'v1.41.0';
   var CHANGELOG = [
+    {
+      version: 'v1.41.0',
+      round: 49,
+      changes: [
+        '同步时遇到「Failed to fetch」等网络错误，不再只显示难懂的英文：会说明无法连接 GitHub，并提示检查手机网络、代理或 VPN；单次请求超过 30 秒会转为明确的中文连接超时提示',
+        '网络临时断开或连接不上 GitHub 时，页面保持打开会自动按 8、16、32、60 秒的间隔重试（之后维持 60 秒）；网络恢复或切回页面时会立即重试，成功后恢复为正常自动同步',
+        '这类网络错误不会被误报为 Token 失效、GitHub 限流或学习数据出错，也不会清空、覆盖本机进度；重试仍沿用原来的多端合并同步，并继续遵守限流后的等待时间',
+        'Token 失效、权限不足、数据冲突和 GitHub 限流仍分别显示对应的原因与处理提示；若手机网络无法访问 GitHub API，请先切换网络或检查代理后再同步'
+      ]
+    },
     {
       version: 'v1.40.0',
       round: 48,
@@ -19479,7 +19565,7 @@ var APP_VERSION = 'v1.40.0';
   if (document.readyState === 'complete') setTimeout(showBootRecovery, 500);
 })();
 </script>
-<script src="v118.js?v=1.40.0"></script>
-<script src="v118-ai.js?v=1.40.0"></script>
+<script src="v118.js?v=1.41.0"></script>
+<script src="v118-ai.js?v=1.41.0"></script>
 </body>
 </html>
